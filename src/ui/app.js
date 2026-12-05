@@ -1,22 +1,34 @@
-// Interactive browser workbench for Pilot-to-Scale Desk.
-// Connects Overview synthesis, CFO Business Case, PM Dependency Ranker, and PMO Cutover Governance on one state.
+// Interactive browser ledger for Pilot-to-Scale Desk.
+// Organizes the executive pitch around Dave's 4-question framework:
+// 1. Pitch & Scale Gate (Today's naive manual scale vs gated Day-18 scale + live simulator)
+// 2. Published Evidence (Samuels 2025, BHI May 2024, Gasoyan 2026, PHTI Dec 2025, Prime Apr 2026, EnReachRx, CNBC/Marsh)
+// 3. Week-1 Data Ask (Likely already has / Could find / Would have to pull)
+// 4. PM & Cutover Workbench (Dependency-weighted AI vs workflow ranker, RAID, RACI, 8-wk replay, 3-yr wave DCF)
 
 import {
+  PUBLISHED_EVIDENCE_STUDIES,
+  SCALE_GATE_SLIDER_SPECS,
+  SCALE_GATE_PATHS,
+  WEEK1_DATA_BUCKETS,
   SCENARIO_PRESETS,
   LEVER_SPECS,
-  PILOT_PLAN_ASSUMPTIONS,
   createInitialState,
+  getScaleGatePathById,
   evaluateDeskState
 } from '../engine/index.js';
 
 export const LENS_DEFS = [
-  { id: 'overview', title: 'Overview' },
-  { id: 'cfo', title: 'CFO business case' },
-  { id: 'pm', title: 'PM backlog' },
-  { id: 'pmo', title: 'PMO cutover' }
+  { id: 'pitch', title: '1 · Pitch & Scale Gate' },
+  { id: 'evidence', title: '2 · Published Evidence' },
+  { id: 'data-ask', title: '3 · Week-1 Data Ask' },
+  { id: 'workbench', title: '4 · PM & Cutover Workbench' }
 ];
 
-const COUNT_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four'];
+export const WORKBENCH_TABS = [
+  { id: 'pm', title: 'PM Backlog & AI Gate' },
+  { id: 'pmo', title: 'PMO RAID, RACI & Replay' },
+  { id: 'cfo', title: '3-Year Wave DCF Schedule' }
+];
 
 export function escapeHtml(value) {
   return String(value)
@@ -35,377 +47,43 @@ export function formatUsdCompact(usd, alwaysSign = true) {
 }
 
 export function gatePillClass(code) {
-  if (code === 'scale' || code === 'go' || code === 'ready') return 'pill-ok';
-  if (code === 'redesign' || code === 'conditional') return 'pill-warn';
-  if (code === 'retire' || code === 'hold' || code === 'blocked') return 'pill-err';
+  if (code === 'go' || code === 'scale' || code === 'ready') return 'pill-ok';
+  if (code === 'hold' || code === 'redesign' || code === 'conditional' || code === 'warn') return 'pill-warn';
+  if (code === 'stop' || code === 'retire' || code === 'blocked') return 'pill-err';
+  if (code === 'accent') return 'pill-accent';
   return 'pill-neutral';
 }
 
-export function buildOverviewModel(model) {
-  const { finance, backlog, governance, footprint } = model;
-  const { bridge, schedule, levers } = finance;
-  const plan = PILOT_PLAN_ASSUMPTIONS;
-
-  const negSteps = bridge.steps.filter((st) => st.deltaUsd < -500);
-  const posSteps = bridge.steps.filter((st) => st.deltaUsd > 500);
-  const deltaText = `${formatUsdCompact(bridge.totalVarianceUsd)}/mo`;
-
-  let headlineHtml = '';
-  let headlinePlain = '';
-  if (Math.abs(bridge.totalVarianceUsd) < 500) {
-    headlinePlain = 'Pilot levers match the 180-clinic financial plan';
-    headlineHtml = `Pilot levers match the <em class="tone-accent">180-clinic financial plan</em>`;
-  } else if (bridge.totalVarianceUsd > 0) {
-    const liftWord = posSteps.length === 4 ? 'Four operating gains add' : 'Remediated levers add';
-    headlinePlain = `${liftWord} ${deltaText} above the pilot plan`;
-    headlineHtml = `${liftWord} <em class="tone-ok">${escapeHtml(deltaText)}</em> above the pilot plan`;
-  } else if (negSteps.length > 0) {
-    const countWord = COUNT_WORDS[negSteps.length] || String(negSteps.length);
-    const verb = negSteps.length === 1 ? 'operating drag erases' : 'operating drags erase';
-    headlinePlain = `${countWord} ${verb} ${deltaText} from the pilot plan`;
-    headlineHtml = `${escapeHtml(countWord)} ${verb} <em class="tone-err">${escapeHtml(deltaText)}</em> from the pilot plan`;
-  } else {
-    headlinePlain = `Current assumptions trail the pilot plan by ${deltaText}`;
-    headlineHtml = `Current assumptions trail the pilot plan by <em class="tone-err">${escapeHtml(deltaText)}</em>`;
-  }
-
-  const standfirstLead =
-    `Intake completion at ${Math.round(levers.clinicCompletionPct)}% vs ${plan.clinicCompletionPct}% plan, ` +
-    `${Math.round(levers.referralPullThroughPct)}% specialty pull-through vs ${plan.referralPullThroughPct}% plan, ` +
-    `${Math.round(levers.reimbursementMixPct)}% value-based mix, and ${levers.clinicianMinutesPerEncounter.toFixed(1)} min clinician review ` +
-    `set full-scale run rate at ${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo.`;
-
-  const npvText = formatUsdCompact(schedule.npv3YearUsd);
-  const unitPositive = schedule.fullScaleMonthly.netContributionUsd > 0;
-  let standfirstVerdict = '';
-  if (finance.gateCode === 'scale') {
-    const paybackStr = schedule.paybackMonths !== null ? `${schedule.paybackMonths.toFixed(1)} months` : 'under 24 months';
-    standfirstVerdict = `Three-year NPV reaches ${npvText} (${finance.gate}) with ${paybackStr} payback across ${footprint.fullScaleClinics} clinics and ${footprint.fullScalePharmacies} pharmacies.`;
-  } else if (finance.gateCode === 'retire') {
-    standfirstVerdict = `Three-year NPV drops to ${npvText} (${finance.gate}) as steady-state monthly unit margin turns negative before rollout capex.`;
-  } else {
-    standfirstVerdict = unitPositive
-      ? `Three-year NPV drops to ${npvText} (${finance.gate}) even while steady-state unit margin stays positive at ${formatUsdCompact(schedule.fullScaleMonthly.netContributionUsd)}/mo.`
-      : `Three-year NPV drops to ${npvText} (${finance.gate}) under current pilot drags.`;
-  }
-
-  const narrowLabelById = {
-    completion: 'Clinic completion',
-    pullThrough: '30-day pull-through',
-    reimbursementMix: 'Value-based mix',
-    clinicianTime: 'Clinician review'
-  };
-
-  const waterfallRows = [
-    {
-      id: 'plan',
-      label: 'Pilot plan',
-      narrowLabel: 'Pilot plan',
-      sublabel: `${footprint.fullScaleClinics}-clinic baseline`,
-      narrowSublabel: `${footprint.fullScaleClinics}-clinic plan`,
-      start: 0,
-      end: bridge.planMonthlyNetUsd,
-      delta: bridge.planMonthlyNetUsd,
-      kind: 'anchor',
-      display: `${formatUsdCompact(bridge.planMonthlyNetUsd)}/mo`
-    },
-    ...bridge.steps.map((st) => ({
-      id: st.id,
-      label: st.label,
-      narrowLabel: narrowLabelById[st.id] || st.label,
-      sublabel: `${st.actualDisplay} vs ${st.planDisplay} plan`,
-      narrowSublabel: `${st.actualDisplay.replace(' min', '')} vs ${st.planDisplay}`,
-      start: st.runningTotalUsd - st.deltaUsd,
-      end: st.runningTotalUsd,
-      delta: st.deltaUsd,
-      kind: st.deltaUsd >= 0 ? 'pos' : 'neg',
-      display: formatUsdCompact(st.deltaUsd)
-    })),
-    {
-      id: 'actual',
-      label: 'Simulated run rate',
-      narrowLabel: 'Simulated rate',
-      sublabel: 'Monthly net before capex',
-      narrowSublabel: 'Monthly net',
-      start: 0,
-      end: bridge.actualMonthlyNetUsd,
-      delta: bridge.actualMonthlyNetUsd,
-      kind: bridge.actualMonthlyNetUsd >= 0 ? 'anchor' : 'neg',
-      display: `${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo`
-    }
-  ];
-
-  const paybackSummary =
-    schedule.paybackMonths === null
-      ? 'No payback in 36 mo'
-      : `${schedule.paybackMonths.toFixed(1)} mo payback`;
-
+export function buildPitchSummary(model) {
+  const { scaleGate } = model;
   return {
-    headlineHtml,
-    headlinePlain,
-    standfirstLead,
-    standfirstVerdict,
-    waterfallRows,
-    replayAgreementPct: governance.replay.meanAgreementPct.toFixed(1),
-    paybackSummary,
-    npvText
+    verdict: scaleGate.verdict,
+    verdictCode: scaleGate.verdictCode,
+    badgeLabel: scaleGate.badgeLabel,
+    headline: scaleGate.headline,
+    rationale: scaleGate.rationale,
+    netPer1000Display: formatUsdCompact(scaleGate.netMarginPer1000Usd),
+    netPerStartDisplay: `${formatUsdCompact(scaleGate.netMarginPerStartUsd)} / start`,
+    persistenceDisplay: `${scaleGate.achievedPersistence12MoPct}% kept at 12 mo`,
+    storeHoursDisplay: `${scaleGate.storeHoursPer1000Starts.toLocaleString('en-US')} hrs / 1,000 starts`
   };
+}
+
+function readInitialLensFromHash() {
+  if (typeof window === 'undefined' || !window.location.hash) return 'pitch';
+  const raw = window.location.hash.replace(/^#/, '').trim();
+  if (LENS_DEFS.some((l) => l.id === raw)) return raw;
+  return 'pitch';
 }
 
 let appState = {
   ...createInitialState('month6-actuals'),
-  activeLens: 'overview',
+  activeLens: readInitialLensFromHash(),
+  workbenchSubTab: 'pm',
   raidFilter: 'All'
 };
 
-function isNarrowViewport() {
-  if (typeof window === 'undefined' || !window.matchMedia) return false;
-  return window.matchMedia('(max-width: 640px)').matches;
-}
-
-export function computeWaterfallTicks(domainMin, domainMax, xFn, minPixelGap = 48) {
-  const kept = [0];
-  const candidates = [];
-  if (domainMax > 0) candidates.push(domainMax);
-  if (domainMin < 0) candidates.push(domainMin);
-
-  for (const cand of candidates) {
-    const cx = xFn(cand);
-    const tooClose = kept.some((k) => Math.abs(xFn(k) - cx) < minPixelGap);
-    if (!tooClose) kept.push(cand);
-  }
-  return kept.sort((a, b) => a - b);
-}
-
-export function renderWaterfallSvg(rows, narrow) {
-  const values = [0, ...rows.flatMap((r) => [r.start, r.end])];
-  const rawMin = Math.min(...values);
-  const rawMax = Math.max(...values);
-  const span = Math.max(100_000, rawMax - rawMin);
-  const domainMin = rawMin < 0 ? rawMin - span * 0.04 : 0;
-  const domainMax = rawMax > 0 ? rawMax + span * 0.04 : 0;
-  const domainSpan = Math.max(1, domainMax - domainMin);
-
-  if (narrow) {
-    const W = 358;
-    const labelEnd = 114;
-    const plotLeft = 178;
-    const plotRight = 296;
-    const plotWidth = plotRight - plotLeft;
-    const x = (v) => plotLeft + ((v - domainMin) / domainSpan) * plotWidth;
-    const T = 24;
-    const rowH = 52;
-    const H = T + rows.length * rowH + 6;
-
-    const gridTicks = computeWaterfallTicks(domainMin, domainMax, x, 48);
-
-    const barsHtml = rows
-      .map((row, idx) => {
-        const y = T + idx * rowH;
-        const barY = y + 14;
-        const barH = 20;
-        const x1 = x(Math.min(row.start, row.end));
-        const x2 = x(Math.max(row.start, row.end));
-        const barW = Math.max(4, x2 - x1);
-        const cls = row.kind === 'anchor' ? 'wf-bar-anchor' : row.kind === 'pos' ? 'wf-bar-pos' : 'wf-bar-neg';
-        const valCls = row.kind === 'anchor' ? 'is-anchor' : row.kind === 'pos' ? 'is-pos' : 'is-neg';
-        const zeroX = x(0);
-        const placeLeft = row.delta < 0;
-        const textVal = placeLeft && row.id === 'actual' ? formatUsdCompact(row.end) : row.display;
-        const estWidth = textVal.length * 6.8 + 4;
-        const crossesZeroFromRight = placeLeft && x1 >= zeroX && x1 - estWidth - 8 < zeroX;
-
-        let textX = placeLeft ? x1 - 6 : x2 + 6;
-        let anchor = placeLeft ? 'end' : 'start';
-        let insideClass = '';
-
-        if (crossesZeroFromRight) {
-          if (x2 + estWidth + 8 <= W) {
-            textX = x2 + 6;
-            anchor = 'start';
-          } else if (barW >= estWidth + 12) {
-            textX = x1 + 8;
-            anchor = 'start';
-            insideClass = 'is-inside';
-          }
-        }
-
-        let connector = '';
-        if (idx < rows.length - 1) {
-          const cx = x(row.end);
-          connector = `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${barY + barH}" y2="${y + rowH + 14}" class="wf-connector" />`;
-        }
-
-        const narrowLabel = row.narrowLabel || row.label;
-        const narrowSub = row.narrowSublabel || row.sublabel;
-
-        return `
-          <g>
-            ${idx > 0 ? `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="wf-row-rule" />` : ''}
-            <text x="0" y="${y + 20}" class="wf-label wf-label-sm">${escapeHtml(narrowLabel)}</text>
-            <text x="0" y="${y + 35}" class="wf-sublabel wf-sublabel-sm">${escapeHtml(narrowSub)}</text>
-            ${connector}
-            <rect x="${x1.toFixed(1)}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" class="${cls}" />
-            <text x="${textX.toFixed(1)}" y="${barY + 14}" text-anchor="${anchor}" class="wf-val wf-val-sm ${valCls} ${insideClass}">${escapeHtml(textVal)}</text>
-          </g>
-        `;
-      })
-      .join('');
-
-    return `
-      <svg viewBox="0 0 ${W} ${H}" class="waterfall-svg" role="img" aria-label="Monthly run-rate variance bridge from pilot plan to simulated run rate" data-label-end="${labelEnd}">
-        ${gridTicks
-          .map((t) => {
-            const tx = x(t);
-            const label = t === 0 ? '$0' : formatUsdCompact(t);
-            return `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 4}" y2="${H}" class="${t === 0 ? 'wf-zero' : 'wf-grid'}" />
-                    <text x="${tx.toFixed(1)}" y="14" text-anchor="middle" class="wf-tick">${escapeHtml(label)}</text>`;
-          })
-          .join('')}
-        ${barsHtml}
-      </svg>
-    `;
-  }
-
-  const W = 680;
-  const labelEnd = 226;
-  const plotLeft = 298;
-  const plotRight = 604;
-  const plotWidth = plotRight - plotLeft;
-  const x = (v) => plotLeft + ((v - domainMin) / domainSpan) * plotWidth;
-  const T = 26;
-  const rowH = 54;
-  const H = T + rows.length * rowH + 8;
-
-  const ticks = computeWaterfallTicks(domainMin, domainMax, x, 56);
-
-  const barsHtml = rows
-    .map((row, idx) => {
-      const y = T + idx * rowH;
-      const barY = y + 14;
-      const barH = 22;
-      const x1 = x(Math.min(row.start, row.end));
-      const x2 = x(Math.max(row.start, row.end));
-      const barW = Math.max(4, x2 - x1);
-      const cls = row.kind === 'anchor' ? 'wf-bar-anchor' : row.kind === 'pos' ? 'wf-bar-pos' : 'wf-bar-neg';
-      const valCls = row.kind === 'anchor' ? 'is-anchor' : row.kind === 'pos' ? 'is-pos' : 'is-neg';
-      const placeLeft = row.delta < 0;
-      const textX = placeLeft ? x1 - 8 : x2 + 8;
-      const anchor = placeLeft ? 'end' : 'start';
-
-      let connector = '';
-      if (idx < rows.length - 1) {
-        const cx = x(row.end);
-        connector = `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${barY + barH}" y2="${y + rowH + 14}" class="wf-connector" />`;
-      }
-
-      return `
-        <g>
-          ${idx > 0 ? `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="wf-row-rule" />` : ''}
-          <text x="0" y="${y + 21}" class="wf-label">${escapeHtml(row.label)}</text>
-          <text x="0" y="${y + 38}" class="wf-sublabel">${escapeHtml(row.sublabel)}</text>
-          ${connector}
-          <rect x="${x1.toFixed(1)}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" class="${cls}" />
-          <text x="${textX.toFixed(1)}" y="${barY + 15}" text-anchor="${anchor}" class="wf-val ${valCls}">${escapeHtml(row.display)}</text>
-        </g>
-      `;
-    })
-    .join('');
-
-  return `
-    <svg viewBox="0 0 ${W} ${H}" class="waterfall-svg" role="img" aria-label="Monthly run-rate variance bridge from pilot plan to simulated run rate" data-label-end="${labelEnd}">
-      ${ticks
-        .map((t) => {
-          const tx = x(t);
-          const label = t === 0 ? '$0' : formatUsdCompact(t);
-          return `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 4}" y2="${H}" class="${t === 0 ? 'wf-zero' : 'wf-grid'}" />
-                  <text x="${tx.toFixed(1)}" y="15" text-anchor="middle" class="wf-tick">${escapeHtml(label)}</text>`;
-        })
-        .join('')}
-      ${barsHtml}
-    </svg>
-  `;
-}
-
-function renderOverviewView(model, viewRootEl) {
-  const { finance, backlog, governance, footprint } = model;
-  const ov = buildOverviewModel(model);
-  const narrow = isNarrowViewport();
-  const waterfallSvg = renderWaterfallSvg(ov.waterfallRows, narrow);
-
-  viewRootEl.innerHTML = `
-    <section class="overview-open" aria-label="Executive pilot-to-scale finding">
-      <div class="overview-copy">
-        <p class="overview-kicker">${escapeHtml(footprint.systemName)} <span>· ${footprint.fullScaleClinics} clinics, ${footprint.fullScalePharmacies} pharmacies</span></p>
-        <h1 class="overview-headline">${ov.headlineHtml}</h1>
-        <p class="overview-standfirst">${escapeHtml(ov.standfirstLead)}</p>
-        <p class="overview-standfirst-sub">${escapeHtml(ov.standfirstVerdict)}</p>
-        <div class="overview-actions">
-          <button type="button" class="cta-primary" id="btn-overview-cfo" data-goto-lens="cfo">Test operating levers</button>
-          <button type="button" class="cta-link" id="link-overview-pm" data-goto-lens="pm">Check PM dependency gate</button>
-        </div>
-      </div>
-
-      <figure class="overview-figure">
-        <figcaption class="figure-head">
-          <div>
-            <strong class="figure-title">Monthly run-rate variance bridge from pilot plan to current levers</strong>
-            <span class="figure-sub">Sequential full-scale contribution before capex (${formatUsdCompact(finance.bridge.planMonthlyNetUsd)}/mo plan to ${formatUsdCompact(finance.bridge.actualMonthlyNetUsd)}/mo simulated)</span>
-          </div>
-        </figcaption>
-        <div class="waterfall-wrap">${waterfallSvg}</div>
-        <div class="figure-footnote">
-          <span>${footprint.fullScaleClinics} clinics, ${footprint.fullScalePharmacies} pharmacies, 9.0% annual hurdle, $2.10M staged capex.</span>
-          <span>Net variance: <strong class="mono">${escapeHtml(formatUsdCompact(finance.bridge.totalVarianceUsd))}/mo</strong></span>
-        </div>
-      </figure>
-    </section>
-
-    <section class="overview-gates" aria-label="Stage-gate status across CFO, PM, and PMO">
-      <article class="gate-col">
-        <div class="gate-col-head">
-          <span class="gate-col-kicker">CFO business case</span>
-          <span class="pill ${gatePillClass(finance.gateCode)}">${escapeHtml(finance.gate)}</span>
-        </div>
-        <div class="gate-col-stat mono">${escapeHtml(ov.npvText)} NPV</div>
-        <p class="gate-col-copy">${escapeHtml(ov.paybackSummary)} against a 24.0-month cap and $1.50M hurdle across 36 months.</p>
-        <button type="button" class="gate-col-link" data-goto-lens="cfo">Open CFO business case →</button>
-      </article>
-
-      <article class="gate-col">
-        <div class="gate-col-head">
-          <span class="gate-col-kicker">PM backlog</span>
-          <span class="pill ${backlog.blockedAiCount === 0 ? 'pill-ok' : 'pill-warn'}">${backlog.readyFeedCount} of ${backlog.totalFeedCount} feeds verified</span>
-        </div>
-        <div class="gate-col-stat">${escapeHtml(backlog.topPick.id)} leads</div>
-        <p class="gate-col-copy">${escapeHtml(backlog.topPick.title)} ranks first while ${backlog.blockedAiCount} AI ${backlog.blockedAiCount === 1 ? 'wrapper stays' : 'wrappers stay'} held on provenance.</p>
-        <button type="button" class="gate-col-link" data-goto-lens="pm">Check PM dependency gate →</button>
-      </article>
-
-      <article class="gate-col">
-        <div class="gate-col-head">
-          <span class="gate-col-kicker">PMO cutover</span>
-          <span class="pill ${gatePillClass(governance.gateCode)}">${escapeHtml(governance.gate)}</span>
-        </div>
-        <div class="gate-col-stat mono">${escapeHtml(ov.replayAgreementPct)}% replay agreement</div>
-        <p class="gate-col-copy">${governance.openCriticalCount} critical RAID ${governance.openCriticalCount === 1 ? 'blocker' : 'blockers'} and ${governance.failedSafetyCount} failed safety ${governance.failedSafetyCount === 1 ? 'check' : 'checks'} across 1,840 encounters.</p>
-        <button type="button" class="gate-col-link" data-goto-lens="pmo">Inspect PMO cutover →</button>
-      </article>
-    </section>
-  `;
-
-  viewRootEl.querySelectorAll('[data-goto-lens]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      appState.activeLens = btn.dataset.gotoLens;
-      renderAll();
-      if (typeof window !== 'undefined' && window.scrollTo) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    });
-  });
-}
-
-function renderLensTabs(model, lensTabsEl) {
+function renderLensTabs(lensTabsEl) {
   lensTabsEl.innerHTML = LENS_DEFS.map((lens) => {
     const active = appState.activeLens === lens.id;
     return `
@@ -421,165 +99,422 @@ function renderLensTabs(model, lensTabsEl) {
 
   lensTabsEl.querySelectorAll('[data-lens]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      appState.activeLens = btn.dataset.lens;
-      renderAll();
-      if (typeof window !== 'undefined' && window.scrollTo) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
+      switchLens(btn.dataset.lens);
     });
   });
 }
 
-function renderDecisionBanner(model, decisionBannerEl) {
-  if (appState.activeLens === 'overview') {
-    decisionBannerEl.hidden = true;
-    decisionBannerEl.innerHTML = '';
-    return;
+function switchLens(lensId) {
+  if (!LENS_DEFS.some((l) => l.id === lensId)) return;
+  appState.activeLens = lensId;
+  if (typeof window !== 'undefined' && window.history?.replaceState) {
+    window.history.replaceState(null, '', `#${lensId}`);
   }
-
-  decisionBannerEl.hidden = false;
-  const { finance, backlog, governance } = model;
-
-  if (appState.activeLens === 'cfo') {
-    const paybackText =
-      finance.schedule.paybackMonths === null
-        ? 'No payback'
-        : `${finance.schedule.paybackMonths.toFixed(1)} mo`;
-    const planPayback = `${finance.planComparison.planPaybackMonths.toFixed(1)} mo`;
-
-    decisionBannerEl.innerHTML = `
-      <div class="banner-copy">
-        <span class="pill ${gatePillClass(finance.gateCode)}">CFO stage gate · ${escapeHtml(finance.gate)}</span>
-        <h2 class="banner-headline">${escapeHtml(finance.headline)}</h2>
-        <p class="banner-next">${escapeHtml(finance.nextMove)}</p>
-      </div>
-      <div class="banner-metrics">
-        <div class="metric-cell">
-          <span class="metric-label">3-year NPV (9% hurdle)</span>
-          <span class="metric-value">${formatUsdCompact(finance.schedule.npv3YearUsd)}</span>
-          <span class="metric-sub">Plan ${formatUsdCompact(finance.planComparison.planNpv3YearUsd)}</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-label">3-year cumulative P&amp;L</span>
-          <span class="metric-value">${formatUsdCompact(finance.schedule.cumulative3YearPnlUsd)}</span>
-          <span class="metric-sub">Net of $2.10M staged capex</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-label">Payback window</span>
-          <span class="metric-value ${finance.schedule.paybackMonths === null ? 'metric-value-text' : ''}">${escapeHtml(paybackText)}</span>
-          <span class="metric-sub">Plan ${escapeHtml(planPayback)} (cap 24.0 mo)</span>
-        </div>
-      </div>
-    `;
-    return;
+  renderAll();
+  if (typeof window !== 'undefined' && window.scrollTo) {
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
-
-  if (appState.activeLens === 'pm') {
-    const pillCls = backlog.blockedAiCount === 0 ? 'pill-ok' : 'pill-warn';
-    const pillText =
-      backlog.blockedAiCount === 0
-        ? 'Product gate · All provenance feeds verified'
-        : `Product gate · ${backlog.blockedAiCount} AI wrapper${backlog.blockedAiCount === 1 ? '' : 's'} held on provenance`;
-
-    decisionBannerEl.innerHTML = `
-      <div class="banner-copy">
-        <span class="pill ${pillCls}">${escapeHtml(pillText)}</span>
-        <h2 class="banner-headline">${escapeHtml(backlog.headline)}</h2>
-        <p class="banner-next">${escapeHtml(backlog.nextMove)}</p>
-      </div>
-      <div class="banner-metrics">
-        <div class="metric-cell">
-          <span class="metric-label">Top build priority</span>
-          <span class="metric-value">${escapeHtml(backlog.topPick.id)}</span>
-          <span class="metric-sub">Score ${backlog.topPick.weightedScore.toFixed(1)} pts</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-label">Verified upstream feeds</span>
-          <span class="metric-value">${backlog.readyFeedCount} / ${backlog.totalFeedCount}</span>
-          <span class="metric-sub">EHR, RxNorm, dispense, audit</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-label">Matched-cohort lift</span>
-          <span class="metric-value">+11.5 pts</span>
-          <span class="metric-sub">18 pilot vs 18 control clinics</span>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  decisionBannerEl.innerHTML = `
-    <div class="banner-copy">
-      <span class="pill ${gatePillClass(governance.gateCode)}">PMO cutover gate · ${escapeHtml(governance.gate)}</span>
-      <h2 class="banner-headline">${escapeHtml(governance.headline)}</h2>
-      <p class="banner-next">${escapeHtml(governance.nextMove)}</p>
-    </div>
-    <div class="banner-metrics">
-      <div class="metric-cell">
-        <span class="metric-label">Open critical blockers</span>
-        <span class="metric-value">${governance.openCriticalCount}</span>
-        <span class="metric-sub">0 required for Wave 1 launch</span>
-      </div>
-      <div class="metric-cell">
-        <span class="metric-label">8-week shadow replay</span>
-        <span class="metric-value">${governance.replay.meanAgreementPct.toFixed(1)}%</span>
-        <span class="metric-sub">1,840 historical encounters</span>
-      </div>
-      <div class="metric-cell">
-        <span class="metric-label">Safety &amp; RACI checks</span>
-        <span class="metric-value">${4 - governance.failedSafetyCount} / 4</span>
-        <span class="metric-sub">Renal labs, holds, sign-off, RACI</span>
-      </div>
-    </div>
-  `;
 }
 
-function renderCfoView(model, viewRootEl) {
-  const { finance, footprint } = model;
-  const { bridge, schedule, sensitivity, levers } = finance;
+function bindGotoLensButtons(rootEl) {
+  rootEl.querySelectorAll('[data-goto-lens]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchLens(btn.dataset.gotoLens);
+    });
+  });
+}
 
-  const waveSteps = [
-    {
-      code: 'PILOT',
-      name: `${footprint.pilotClinics} clinics / ${footprint.pilotPharmacies} pharmacies`,
-      detail: '6-month baseline readout complete',
-      pill: 'Complete',
-      pillCls: 'pill-accent'
-    },
-    {
-      code: 'WAVE 1',
-      name: '60 clinics / 80 pharmacies',
-      detail: 'Months 1 to 6 · $1.25M capex',
-      pill: finance.gate,
-      pillCls: gatePillClass(finance.gateCode)
-    },
-    {
-      code: 'WAVE 2',
-      name: '120 clinics / 160 pharmacies',
-      detail: 'Months 7 to 12 · $0.85M capex',
-      pill: 'Staged',
-      pillCls: 'pill-neutral'
-    },
-    {
-      code: 'SCALE',
-      name: '180 clinics / 240 pharmacies',
-      detail: 'Months 13 to 36 · Full network',
-      pill: `${formatUsdCompact(schedule.fullScaleMonthly.netContributionUsd)}/mo`,
-      pillCls: schedule.fullScaleMonthly.netContributionUsd > 0 ? 'pill-ok' : 'pill-err'
-    }
-  ];
+function formatScaleSliderReadout(spec, val, scaleGate) {
+  if (spec.unit === 'pts') {
+    return `+${Math.round(val)} pts (${scaleGate.achievedPersistence12MoPct}% at 12 mo)`;
+  }
+  if (spec.unit === 'min') {
+    return `${Number(val).toFixed(1)} min / touch`;
+  }
+  return `$${Math.round(val)} PEPM`;
+}
 
-  const waveHtml = waveSteps
+function renderPitchView(model, viewRootEl) {
+  const { scaleGate } = model;
+  const activePath = getScaleGatePathById(appState.scalePathId);
+  const primaryPaths = SCALE_GATE_PATHS.filter((p) => p.id === 'naive' || p.id === 'gated');
+
+  const maxBridgeAbs = Math.max(
+    160_000,
+    ...scaleGate.bridgeRows.map((r) => Math.abs(r.amountUsd)),
+    Math.abs(scaleGate.netMarginPer1000Usd)
+  );
+
+  const stepFlowHtml = activePath.steps
     .map((st, idx) => {
       const arrow =
-        idx < waveSteps.length - 1
+        idx < activePath.steps.length - 1
+          ? `<div class="flow-arrow flow-arrow-h" aria-hidden="true">→</div><div class="flow-arrow flow-arrow-v" aria-hidden="true">↓</div>`
+          : '';
+      return `
+        <div class="flow-step">
+          <div class="flow-step-name">${escapeHtml(st.step)}</div>
+          <div class="flow-step-detail">${escapeHtml(st.detail)}</div>
+        </div>
+        ${arrow}
+      `;
+    })
+    .join('');
+
+  viewRootEl.innerHTML = `
+    <section class="pitch-hero" aria-label="Plain-English problem and executive pitch">
+      <div class="pitch-hero-top">
+        <span class="pill pill-accent">Published-Evidence Scale Gate</span>
+        <span class="hero-context">10-store GLP-1 &amp; chronic-care pilot to enterprise pharmacy network</span>
+      </div>
+
+      <h1 class="pitch-headline">Why 10-store GLP-1 pilots stall at scale, and what clears Wave 1</h1>
+
+      <div class="anchor-strip" aria-label="Three published baseline constraints">
+        <div class="anchor-card">
+          <span class="anchor-stat mono">50% stop by 12 mo</span>
+          <span class="anchor-copy">at <strong>$0 copay</strong> (<em>Samuels, DOM 2025</em>, n = 2,306), and only 12% to 18% reach top dose by fill 6.</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat mono">$0 medical offset</span>
+          <span class="anchor-copy">at 3 years with <strong>+$4,490 net cost</strong> (<em>Prime, Apr 2026</em>), ruling out fake medical-savings pitches.</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat">Bench staffing cliff</span>
+          <span class="anchor-copy">as manual PA fax chases and 14-day cold-chain returns overload store counters at scale.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ledger-centerpiece" aria-label="Today vs Gated Scale-Up Simulator and Margin Bridge">
+      <div class="centerpiece-head">
+        <div>
+          <span class="section-kicker">Interactive Scale-Gate Simulator · One Cohort = 1,000 GLP-1 Starts</span>
+          <h2 class="centerpiece-title">Compare naive manual scale-up against gated Day-18 backend readiness</h2>
+        </div>
+      </div>
+
+      <div class="path-grid" role="group" aria-label="Choose rollout architecture">
+        ${primaryPaths
+          .map((p) => {
+            const isSelected = appState.scalePathId === p.id;
+            const badgeCls = p.id === 'gated' ? 'pill-ok' : 'pill-warn';
+            return `
+              <button
+                type="button"
+                class="path-card ${isSelected ? 'is-selected' : ''}"
+                data-scale-path="${escapeHtml(p.id)}"
+                aria-pressed="${isSelected ? 'true' : 'false'}"
+              >
+                <div class="path-card-top">
+                  <span class="path-code mono">${escapeHtml(p.code)}</span>
+                  <span class="pill ${badgeCls}">${escapeHtml(p.expectedBadge)}</span>
+                </div>
+                <div class="path-card-title">${escapeHtml(p.title)}</div>
+                <p class="path-card-desc">${escapeHtml(p.summary)}</p>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+
+      <div class="verdict-band verdict-${escapeHtml(scaleGate.verdictCode)}" id="live-verdict-band" aria-live="polite">
+        <div class="verdict-copy">
+          <div class="verdict-badge-row">
+            <span class="pill ${gatePillClass(scaleGate.verdictCode)}" id="verdict-pill">${escapeHtml(scaleGate.badgeLabel)}</span>
+            <span class="verdict-mode-tag mono">Workflow: ${scaleGate.workflowMode === 'gated' ? 'Automated Day-18 pre-check' : 'Manual counter chase'}</span>
+          </div>
+          <h3 class="verdict-headline" id="verdict-headline">${escapeHtml(scaleGate.headline)}</h3>
+          <p class="verdict-rationale" id="verdict-rationale">${escapeHtml(scaleGate.rationale)}</p>
+        </div>
+
+        <div class="verdict-kpis">
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">Year-1 net / 1,000 starts</span>
+            <span class="verdict-kpi-val mono ${scaleGate.netMarginPer1000Usd >= 0 ? 'tone-go' : 'tone-stop'}" id="kpi-net-1000">
+              ${escapeHtml(formatUsdCompact(scaleGate.netMarginPer1000Usd))}
+            </span>
+            <span class="verdict-kpi-sub mono" id="kpi-net-start">${escapeHtml(formatUsdCompact(scaleGate.netMarginPerStartUsd))} per start (gate +$75k)</span>
+          </div>
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">12-month persistence</span>
+            <span class="verdict-kpi-val mono" id="kpi-persistence">${scaleGate.achievedPersistence12MoPct}%</span>
+            <span class="verdict-kpi-sub" id="kpi-retained-fills">+${scaleGate.retainedFills.toLocaleString('en-US')} retained fills vs 50% base</span>
+          </div>
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">Store bench load</span>
+            <span class="verdict-kpi-val mono ${scaleGate.benchClearsCeiling ? 'tone-go' : 'tone-warn'}" id="kpi-store-hours">
+              ${scaleGate.storeHoursPer1000Starts.toLocaleString('en-US')} hrs
+            </span>
+            <span class="verdict-kpi-sub" id="kpi-bench-min">${scaleGate.sliders.benchMinutesPerIntervention.toFixed(1)} min/touch (cap 6.0 min)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sim-split">
+        <div class="sim-sliders-col" aria-label="Three plain-English operating sliders">
+          <div class="subpanel-head">
+            <h3 class="subpanel-title">Operating &amp; payer sliders</h3>
+            <span class="pill pill-neutral">Illustrative inputs</span>
+          </div>
+
+          <div class="lever-list">
+            ${SCALE_GATE_SLIDER_SPECS.map((spec) => {
+              const val = scaleGate.sliders[spec.key];
+              const readout = formatScaleSliderReadout(spec, val, scaleGate);
+              return `
+                <div class="lever-item">
+                  <div class="lever-top">
+                    <label class="lever-label" for="scale-slider-${spec.key}">${escapeHtml(spec.label)}</label>
+                    <span class="lever-val mono" id="readout-${spec.key}">${escapeHtml(readout)}</span>
+                  </div>
+                  <input
+                    id="scale-slider-${spec.key}"
+                    class="lever-slider"
+                    type="range"
+                    min="${spec.min}"
+                    max="${spec.max}"
+                    step="${spec.step}"
+                    value="${val}"
+                    data-scale-slider="${spec.key}"
+                  >
+                  <div class="lever-baseline-tag">${escapeHtml(spec.baselineTag)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="btn-row">
+            <button
+              type="button"
+              class="btn-ghost ${appState.scalePathId === 'stress' ? 'is-selected-stress' : ''}"
+              data-scale-path="stress"
+            >Test $0-fee stress case (STOP)</button>
+          </div>
+        </div>
+
+        <div class="sim-bridge-col" aria-label="Per-1,000-starts Year-1 margin bridge">
+          <div class="subpanel-head">
+            <h3 class="subpanel-title">Per-1,000-starts Year-1 margin bridge</h3>
+            <span class="pill pill-accent">Unit economics ledger</span>
+          </div>
+
+          <div class="bridge-list" id="scale-bridge-list">
+            ${scaleGate.bridgeRows
+              .map((row) => {
+                const widthPct = Math.max(4, Math.min(100, (Math.abs(row.amountUsd) / maxBridgeAbs) * 100));
+                const fillCls =
+                  row.amountUsd > 0 ? 'fill-pos' : row.amountUsd < 0 ? 'fill-neg' : 'fill-neutral';
+                const amtCls =
+                  row.amountUsd > 0 ? 'amount-pos' : row.amountUsd < 0 ? 'amount-neg' : '';
+                return `
+                  <div class="bridge-row">
+                    <div class="bridge-meta">
+                      <div class="bridge-label-wrap">
+                        <span class="bridge-name">${escapeHtml(row.label)}</span>
+                        <span class="bridge-detail">${escapeHtml(row.detail)}</span>
+                      </div>
+                      <span class="bridge-amount mono ${amtCls}">${escapeHtml(formatUsdCompact(row.amountUsd))}</span>
+                    </div>
+                    <div class="bridge-track">
+                      <div class="bridge-fill ${fillCls}" style="width: ${widthPct.toFixed(1)}%"></div>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+
+            <div class="bridge-total-row">
+              <div>
+                <span class="bridge-total-label">Net Year-1 program margin (per 1,000 starts)</span>
+                <span class="bridge-detail">Hurdle: +$75k net contribution and &lt;= 6.0 bench min per touch</span>
+              </div>
+              <span class="bridge-total-val mono ${scaleGate.netMarginPer1000Usd >= 0 ? 'amount-pos' : 'amount-neg'}">
+                ${escapeHtml(formatUsdCompact(scaleGate.netMarginPer1000Usd))}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="workflow-strip-box">
+        <div class="workflow-strip-head">
+          <span class="workflow-strip-title">Operational flow · ${escapeHtml(activePath.shortTitle)}</span>
+          <span class="workflow-strip-note">14-day cold-chain RTS drag: <strong class="mono">${escapeHtml(formatUsdCompact(scaleGate.coldChainRtsDragUsd))}</strong> per 1,000 starts</span>
+        </div>
+        <div class="flow-strip-4">${stepFlowHtml}</div>
+      </div>
+
+      <div class="provenance-footer">
+        <p class="provenance-line">
+          <strong>Published baselines vs illustrative inputs:</strong> 50% 12-month discontinuation at $0 copay (<em>Samuels 2025</em>), $0 3-year medical offset (<em>Prime Apr 2026</em>), $6,829 to $7,973 net drug spend (<em>PHTI Dec 2025</em>), and $65 to $100 PEPM employer budgets (<em>CNBC/Marsh Oct 2026</em>) are published facts. $48 gross profit per fill, $1.40/min bench cost, and RTS drag are illustrative placeholders replaced in Week 1.
+        </p>
+        <div class="next-step-row">
+          <button type="button" class="btn-primary" id="btn-goto-evidence" data-goto-lens="evidence">2 · Inspect Published Evidence →</button>
+          <button type="button" class="btn-ghost" id="btn-goto-data-ask" data-goto-lens="data-ask">3 · View Week-1 Data Ask →</button>
+        </div>
+      </div>
+    </section>
+  `;
+
+  viewRootEl.querySelectorAll('[data-scale-path]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextPath = getScaleGatePathById(btn.dataset.scalePath);
+      appState.scalePathId = nextPath.id;
+      appState.workflowMode = nextPath.workflowMode;
+      appState.scaleSliders = { ...nextPath.sliders };
+      renderAll();
+    });
+  });
+
+  viewRootEl.querySelectorAll('[data-scale-slider]').forEach((input) => {
+    input.addEventListener('input', (e) => {
+      const key = e.target.dataset.scaleSlider;
+      const activeId = document.activeElement?.id;
+      appState.scaleSliders = {
+        ...appState.scaleSliders,
+        [key]: Number(e.target.value)
+      };
+      renderAll();
+      if (activeId) {
+        document.getElementById(activeId)?.focus();
+      }
+    });
+  });
+
+  bindGotoLensButtons(viewRootEl);
+}
+
+function renderEvidenceView(model, viewRootEl) {
+  const studiesHtml = PUBLISHED_EVIDENCE_STUDIES.map((study) => {
+    const barsHtml = study.bars
+      .map((bar) => {
+        const fillCls =
+          bar.tone === 'go'
+            ? 'fill-pos'
+            : bar.tone === 'stop'
+              ? 'fill-neg'
+              : bar.tone === 'warn'
+                ? 'fill-warn'
+                : bar.tone === 'accent'
+                  ? 'fill-anchor'
+                  : 'fill-neutral';
+        const valCls =
+          bar.tone === 'go'
+            ? 'amount-pos'
+            : bar.tone === 'stop'
+              ? 'amount-neg'
+              : '';
+        return `
+          <div class="ev-bar-row">
+            <div class="ev-bar-top">
+              <span class="ev-bar-label">${escapeHtml(bar.label)}</span>
+              <span class="ev-bar-val mono ${valCls}">${escapeHtml(bar.display)}</span>
+            </div>
+            <div class="bridge-track">
+              <div class="bridge-fill ${fillCls}" style="width: ${Math.max(6, Math.min(100, bar.valuePct)).toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <article class="ledger-card evidence-card">
+        <div class="evidence-card-head">
+          <span class="pill pill-neutral">${escapeHtml(study.cohortTag)}</span>
+          <h2 class="evidence-citation">${escapeHtml(study.citation)}</h2>
+        </div>
+
+        <p class="evidence-headline">${escapeHtml(study.headline)}</p>
+
+        <div class="ev-bars-wrap" aria-label="Published study metrics for ${escapeHtml(study.shortCite)}">
+          ${barsHtml}
+        </div>
+
+        <p class="evidence-takeaway">${escapeHtml(study.takeaway)}</p>
+
+        <div class="evidence-card-foot">
+          <a class="cite-btn" href="${escapeHtml(study.url)}" target="_blank" rel="noopener noreferrer">
+            Source · ${escapeHtml(study.shortCite)} →
+          </a>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  viewRootEl.innerHTML = `
+    <section class="section-intro">
+      <div class="pitch-hero-top">
+        <span class="pill pill-accent">Q3 · Published Clinical &amp; Payer Evidence</span>
+        <span class="hero-context">Named public cohorts only</span>
+      </div>
+      <h1 class="section-headline">Honest GLP-1 scale economics from published studies</h1>
+      <div class="callout-ledger">
+        <strong>Executive takeaway:</strong> Never pitch fake medical-cost offsets. Three-year claims (<em>Prime Therapeutics, Apr 2026</em>) show <strong>$0 offset</strong> (+$4,490 higher cost) on <strong>$6,829 to $7,973</strong> net drug spend (<em>PHTI, Dec 2025</em>). Honest scale return comes from <strong>retaining Year-1 fills</strong>, <strong>cutting 14-day cold-chain RTS</strong>, and <strong>EnReachRx-style persistence fees</strong> inside <strong>$65 to $100 PEPM</strong> employer budgets (<em>CNBC/Marsh, Oct 2026</em>).
+      </div>
+    </section>
+
+    <div class="evidence-stack">
+      ${studiesHtml}
+    </div>
+
+    <div class="section-footer-nav">
+      <button type="button" class="btn-primary" data-goto-lens="data-ask">3 · See Exact Week-1 Internal Data Ask →</button>
+      <button type="button" class="btn-ghost" data-goto-lens="pitch">← Back to Scale-Gate Simulator</button>
+    </div>
+  `;
+
+  bindGotoLensButtons(viewRootEl);
+}
+
+function renderDataAskView(model, viewRootEl) {
+  const bucketsHtml = WEEK1_DATA_BUCKETS.map((b) => {
+    const pillCls = b.tone === 'go' ? 'pill-ok' : b.tone === 'accent' ? 'pill-accent' : 'pill-warn';
+    const itemsHtml = b.items
+      .map(
+        (it) => `
+          <li class="bucket-item">
+            <div class="bucket-item-title">${escapeHtml(it.metric)}</div>
+            <p class="bucket-item-detail">${escapeHtml(it.detail)}</p>
+          </li>
+        `
+      )
+      .join('');
+
+    return `
+      <article class="ledger-card bucket-card">
+        <div class="bucket-top">
+          <span class="bucket-kicker mono">${escapeHtml(b.bucketNumber)} · ${escapeHtml(b.windowTag)}</span>
+          <span class="pill ${pillCls}">${escapeHtml(b.title)}</span>
+        </div>
+        <h2 class="bucket-title">${escapeHtml(b.title)}</h2>
+        <div class="bucket-source">${escapeHtml(b.sourceTag)}</div>
+        <p class="bucket-why">${escapeHtml(b.whyItMatters)}</p>
+        <ul class="bucket-list">
+          ${itemsHtml}
+        </ul>
+      </article>
+    `;
+  }).join('');
+
+  const validationSteps = [
+    { code: 'WEEK 1', name: 'Pull internal SQL & RTS logs', detail: 'Baseline Wk-4, Wk-12, Mo-12 persistence & 14-day cold RTS' },
+    { code: 'WEEKS 2-3', name: 'Verify payer fees & RxChange SLA', detail: 'EnReachRx-tier fee schedules, voucher caps & clinic response' },
+    { code: 'WEEKS 4-15', name: 'Run 25 vs 25 matched store pilot', detail: 'Stopwatch bench minutes & DiD lift with safety stop rules' },
+    { code: 'SCALE GATE', name: 'Re-score Per-1,000-Starts Gate', detail: 'Approve Wave 1 only if net >= +$75k & bench <= 6.0 min' }
+  ];
+
+  const validationFlowHtml = validationSteps
+    .map((st, idx) => {
+      const arrow =
+        idx < validationSteps.length - 1
           ? `<div class="flow-arrow flow-arrow-h" aria-hidden="true">→</div><div class="flow-arrow flow-arrow-v" aria-hidden="true">↓</div>`
           : '';
       return `
         <div class="flow-step">
           <div class="flow-step-top">
-            <span class="flow-step-code">${escapeHtml(st.code)}</span>
-            <span class="pill ${st.pillCls}">${escapeHtml(st.pill)}</span>
+            <span class="flow-step-code mono">${escapeHtml(st.code)}</span>
           </div>
           <div class="flow-step-name">${escapeHtml(st.name)}</div>
           <div class="flow-step-detail">${escapeHtml(st.detail)}</div>
@@ -589,318 +524,73 @@ function renderCfoView(model, viewRootEl) {
     })
     .join('');
 
-  const maxBridgeAbs = Math.max(
-    360_000,
-    Math.abs(bridge.planMonthlyNetUsd),
-    Math.abs(bridge.actualMonthlyNetUsd),
-    ...bridge.steps.map((s) => Math.abs(s.deltaUsd))
-  );
-
-  const bridgeRows = [
-    {
-      name: 'Pilot plan monthly net contribution',
-      detail: '180-clinic full-scale baseline',
-      amount: bridge.planMonthlyNetUsd,
-      fillCls: 'fill-anchor'
-    },
-    ...bridge.steps.map((st) => ({
-      name: st.label,
-      detail: `${st.actualDisplay} vs ${st.planDisplay} plan`,
-      amount: st.deltaUsd,
-      fillCls: st.deltaUsd >= 0 ? 'fill-pos' : 'fill-neg'
-    })),
-    {
-      name: 'Simulated monthly net contribution',
-      detail: 'Full-scale run rate before capex',
-      amount: bridge.actualMonthlyNetUsd,
-      fillCls: bridge.actualMonthlyNetUsd >= 0 ? 'fill-anchor' : 'fill-neg'
-    }
-  ];
-
-  const maxSwing = Math.max(1, ...sensitivity.map((s) => s.swingUsd));
-  const unitStrip = schedule.fullScaleMonthly;
-
   viewRootEl.innerHTML = `
-    <section class="flow-card" aria-label="Staged capital deployment schedule">
-      <div class="flow-header">
-        <span class="flow-title">Staged capital deployment across Harborline Health</span>
-        <span class="flow-caption">7,560 eligible cardiometabolic encounters/month at 180-clinic full scale</span>
+    <section class="section-intro">
+      <div class="pitch-hero-top">
+        <span class="pill pill-accent">Q4 · Week-1 Internal Data Ask</span>
+        <span class="hero-context">Dave's 3-bucket scoping framework before engineering commitment</span>
       </div>
-      <div class="flow-strip-4">${waveHtml}</div>
+      <h1 class="section-headline">Exact internal data ask across SQL logs, contracts, and store time-motion</h1>
+      <p class="pitch-lead">
+        Separates what finance and pharmacy analytics already hold on Day 1 from partner contract terms and a 12-week propensity-matched store trial (25 test vs 25 control stores).
+      </p>
     </section>
 
-    <div class="workspace-split stretch-pair">
-      <section class="panel panel-lead" aria-label="Operating assumptions">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">Operating levers</h3>
-            <p class="panel-sub">Adjust pilot assumptions to test 3-year P&amp;L, payback, and stage-gate thresholds.</p>
-          </div>
-        </div>
-
-        <div class="lever-list" id="lever-list">
-          ${LEVER_SPECS.map((spec) => {
-            const val = levers[spec.key];
-            const valText =
-              spec.unit === 'min' ? `${val.toFixed(1)} min` : `${Math.round(val)}%`;
-            const planText =
-              spec.unit === 'min' ? `${spec.plan.toFixed(1)} min` : `${spec.plan}%`;
-            return `
-              <div class="lever-item">
-                <div class="lever-top">
-                  <label class="lever-label" for="slider-${spec.key}">${escapeHtml(spec.label)}</label>
-                  <span class="lever-readout">
-                    <span class="lever-val" id="val-${spec.key}">${escapeHtml(valText)}</span>
-                    <span class="lever-plan">Plan ${escapeHtml(planText)}</span>
-                  </span>
-                </div>
-                <input
-                  id="slider-${spec.key}"
-                  class="lever-slider"
-                  type="range"
-                  min="${spec.min}"
-                  max="${spec.max}"
-                  step="${spec.step}"
-                  value="${val}"
-                  data-lever="${spec.key}"
-                >
-                <p class="lever-note">${escapeHtml(spec.proofNote)}</p>
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div class="btn-row panel-foot-push">
-          <button type="button" class="btn-primary" id="btn-apply-wave1-levers">Apply remediated Wave 1 target</button>
-          <button type="button" class="btn-ghost" id="btn-reset-m6-levers">Reset Month 6 actuals</button>
-        </div>
-      </section>
-
-      <section class="panel panel-lead" aria-label="Monthly variance bridge and run-rate funnel">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">Monthly assumptions-vs-actuals variance bridge</h3>
-            <p class="panel-sub">Sequential full-scale run-rate bridge from Pilot Plan (${formatUsdCompact(bridge.planMonthlyNetUsd)}/mo) to current levers (${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo).</p>
-          </div>
-          <span class="pill ${bridge.totalVarianceUsd >= 0 ? 'pill-ok' : 'pill-err'}">
-            Net delta ${formatUsdCompact(bridge.totalVarianceUsd)}/mo
-          </span>
-        </div>
-
-        <div class="bridge-list">
-          ${bridgeRows
-            .map((row, idx) => {
-              const widthPct = Math.max(4, Math.min(100, (Math.abs(row.amount) / maxBridgeAbs) * 100));
-              const isEndpoint = idx === 0 || idx === bridgeRows.length - 1;
-              const amtCls = isEndpoint
-                ? ''
-                : row.amount >= 0
-                  ? 'amount-pos'
-                  : 'amount-neg';
-              return `
-                <div class="bridge-row">
-                  <div class="bridge-meta">
-                    <div>
-                      <span class="bridge-name">${escapeHtml(row.name)}</span>
-                      <span class="bridge-detail">${escapeHtml(row.detail)}</span>
-                    </div>
-                    <span class="bridge-amount ${amtCls}">${formatUsdCompact(row.amount)}/mo</span>
-                  </div>
-                  <div class="bridge-track">
-                    <div class="bridge-fill ${row.fillCls}" style="width: ${widthPct.toFixed(1)}%"></div>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-
-        <div class="funnel-strip panel-foot-push" aria-label="Full-scale monthly volume and unit economics">
-          <div class="funnel-cell">
-            <span class="funnel-label">Completed intakes/mo</span>
-            <span class="funnel-val">${Math.round(unitStrip.completedEncounters).toLocaleString('en-US')}</span>
-          </div>
-          <div class="funnel-cell">
-            <span class="funnel-label">Specialty starts/mo</span>
-            <span class="funnel-val">${Math.round(unitStrip.initiatedStarts).toLocaleString('en-US')}</span>
-          </div>
-          <div class="funnel-cell">
-            <span class="funnel-label">Blended margin/start</span>
-            <span class="funnel-val">$${Math.round(unitStrip.blendedStartMarginUsd)}</span>
-          </div>
-          <div class="funnel-cell">
-            <span class="funnel-label">Clinician labor/visit</span>
-            <span class="funnel-val">$${unitStrip.laborPerEncounterUsd.toFixed(2)}</span>
-          </div>
-        </div>
-      </section>
+    <div class="bucket-grid">
+      ${bucketsHtml}
     </div>
 
-    <div class="dual-panels stretch-pair">
-      <section class="panel" aria-label="3-year NPV sensitivity ranking">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">3-year NPV sensitivity ranking</h3>
-            <p class="panel-sub">Ranked impact of standardized operational swings around current assumptions.</p>
-          </div>
-        </div>
-        <div class="sens-list">
-          ${sensitivity
-            .map((s) => {
-              const pct = Math.max(8, (s.swingUsd / maxSwing) * 100);
-              return `
-                <div class="sens-row">
-                  <div class="sens-top">
-                    <span><span class="sens-rank">Rank ${s.rank}</span>${escapeHtml(s.fullLabel)}</span>
-                    <span class="sens-swing">${formatUsdCompact(s.swingUsd, false)} swing</span>
-                  </div>
-                  <div class="bridge-track">
-                    <div class="bridge-fill fill-anchor" style="width: ${pct.toFixed(1)}%"></div>
-                  </div>
-                  <div class="sens-range">
-                    Adverse (${escapeHtml(s.downsideLabel)}): ${formatUsdCompact(s.downsideDeltaUsd)} · Favorable (${escapeHtml(s.upsideLabel)}): ${formatUsdCompact(s.upsideDeltaUsd)}
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      </section>
-
-      <section class="panel" aria-label="3-year P&L contribution schedule">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">3-year P&amp;L contribution schedule</h3>
-            <p class="panel-sub">Staged ramp across Waves 1 and 2 into 180-clinic, 240-pharmacy steady state.</p>
-          </div>
-        </div>
-
-        <div class="pnl-desktop-wrap">
-          <table class="ledger-table">
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th class="num">Gross margin</th>
-                <th class="num">Ops, labor &amp; capex</th>
-                <th class="num">Net cash flow</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${schedule.years
-                .map((yr) => {
-                  const costs = -(yr.clinicianLaborUsd + yr.fixedOpsUsd + yr.capexUsd);
-                  return `
-                    <tr>
-                      <td>${escapeHtml(yr.label)}</td>
-                      <td class="num">${formatUsdCompact(yr.grossRevenueUsd, false)}</td>
-                      <td class="num">${formatUsdCompact(costs)}</td>
-                      <td class="num">${formatUsdCompact(yr.netCashFlowUsd)}</td>
-                    </tr>
-                  `;
-                })
-                .join('')}
-              <tr class="ledger-total">
-                <td>36-month total</td>
-                <td class="num">${formatUsdCompact(
-                  schedule.years.reduce((a, y) => a + y.grossRevenueUsd, 0),
-                  false
-                )}</td>
-                <td class="num">${formatUsdCompact(
-                  -schedule.years.reduce(
-                    (a, y) => a + y.clinicianLaborUsd + y.fixedOpsUsd + y.capexUsd,
-                    0
-                  )
-                )}</td>
-                <td class="num">${formatUsdCompact(schedule.cumulative3YearPnlUsd)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="pnl-mobile-list">
-          ${schedule.years
-            .map((yr) => {
-              const costs = -(yr.clinicianLaborUsd + yr.fixedOpsUsd + yr.capexUsd);
-              return `
-                <div class="raci-mobile-card">
-                  <div class="raid-title">${escapeHtml(yr.label)}</div>
-                  <div class="mobile-kv-grid">
-                    <div><div class="mobile-kv-label">Gross margin</div><div class="mono">${formatUsdCompact(yr.grossRevenueUsd, false)}</div></div>
-                    <div><div class="mobile-kv-label">Ops, labor &amp; capex</div><div class="mono">${formatUsdCompact(costs)}</div></div>
-                    <div><div class="mobile-kv-label">Net cash flow</div><div class="mono">${formatUsdCompact(yr.netCashFlowUsd)}</div></div>
-                    <div><div class="mobile-kv-label">Discounted PV</div><div class="mono">${formatUsdCompact(yr.discountedCashFlowUsd)}</div></div>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-
-        <div class="capital-note panel-foot-push">
-          <span>Discount rate: <strong class="mono">9.0%</strong> annual</span>
-          <span>Staged capex: <strong class="mono">$2.10M</strong> (M1 + M7)</span>
-          <span>3-yr NPV: <strong class="mono">${formatUsdCompact(schedule.npv3YearUsd)}</strong></span>
-        </div>
-      </section>
-    </div>
-
-    <details class="method-drawer">
-      <summary>How 3-year NPV, payback, and stage gates are calculated</summary>
-      <div class="method-body">
-        <p>
-          Monthly cash flows across Waves 1, 2, and Full Scale are discounted at a 9.0% annual institutional hurdle rate. Blended contribution combines $38 intake care-management revenue per completed visit with $430 per value-based specialty start vs $135 per fee-for-service start, less $1.65/min clinician cost (+$0.45/min slot-overrun friction above 12.0 minutes), $535k/mo full-scale program ops, and $2.10M staged implementation capex.
-        </p>
-        <p>
-          Stage-gate thresholds are deterministic: Scale requires 3-year NPV at or above +$1.50M, cumulative payback within 24.0 months, and clinician review at or below 12.0 minutes. Retire triggers immediately when steady-state full-scale monthly contribution is zero or negative, or 3-year NPV falls below -$2.20M. Intermediate states trigger Redesign Workflow.
-        </p>
+    <section class="ledger-card">
+      <div class="workflow-strip-head">
+        <span class="workflow-strip-title">From Week-1 SQL pull to matched-store Wave-1 gate</span>
+        <span class="workflow-strip-note">Pre-registered safety and financial futility stop rules</span>
       </div>
-    </details>
+      <div class="flow-strip-4">${validationFlowHtml}</div>
+    </section>
+
+    <div class="section-footer-nav">
+      <button type="button" class="btn-primary" data-goto-lens="workbench">4 · Open PM &amp; Cutover Workbench →</button>
+      <button type="button" class="btn-ghost" data-goto-lens="evidence">← Back to Published Evidence</button>
+    </div>
   `;
 
-  viewRootEl.querySelectorAll('[data-lever]').forEach((input) => {
-    input.addEventListener('input', (e) => {
-      const key = e.target.dataset.lever;
-      appState.levers = {
-        ...appState.levers,
-        [key]: Number(e.target.value)
-      };
-      updateCfoLiveAfterSlider();
-    });
-  });
-
-  document.getElementById('btn-apply-wave1-levers')?.addEventListener('click', () => {
-    const w1 = SCENARIO_PRESETS.find((p) => p.id === 'wave1-remediated');
-    appState.levers = { ...w1.levers };
-    renderAll();
-  });
-
-  document.getElementById('btn-reset-m6-levers')?.addEventListener('click', () => {
-    const m6 = SCENARIO_PRESETS.find((p) => p.id === 'month6-actuals');
-    appState.levers = { ...m6.levers };
-    renderAll();
-  });
+  bindGotoLensButtons(viewRootEl);
 }
 
-function updateCfoLiveAfterSlider() {
-  const activeElementId = document.activeElement?.id;
-  renderAll();
-  if (activeElementId) {
-    document.getElementById(activeElementId)?.focus();
-  }
-}
-
-function renderPmView(model, viewRootEl) {
+function renderWorkbenchPmSubView(model) {
   const { backlog } = model;
   const allReady = backlog.readyFeedCount === backlog.totalFeedCount;
 
-  viewRootEl.innerHTML = `
-    <div class="workspace-split stretch-pair">
+  return `
+    <div class="wb-banner">
+      <div class="wb-banner-copy">
+        <span class="pill ${backlog.blockedAiCount === 0 ? 'pill-ok' : 'pill-warn'}">
+          ${backlog.blockedAiCount === 0 ? 'All 4 upstream feeds verified' : `${backlog.blockedAiCount} AI wrappers held on provenance`}
+        </span>
+        <h2 class="wb-banner-title">${escapeHtml(backlog.headline)}</h2>
+        <p class="wb-banner-sub">${escapeHtml(backlog.nextMove)}</p>
+      </div>
+      <div class="wb-banner-stats">
+        <div>
+          <span class="verdict-kpi-label">Rank #1 build epic</span>
+          <span class="verdict-kpi-val mono">${escapeHtml(backlog.topPick.id)}</span>
+          <span class="verdict-kpi-sub">${backlog.topPick.weightedScore.toFixed(1)} pts weighted</span>
+        </div>
+        <div>
+          <span class="verdict-kpi-label">Verified feeds</span>
+          <span class="verdict-kpi-val mono">${backlog.readyFeedCount} / ${backlog.totalFeedCount}</span>
+          <span class="verdict-kpi-sub">HL7, RxNorm, RTS, audit</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="workspace-split">
       <div class="column-stack">
-        <section class="panel panel-lead" aria-label="Upstream EHR and data provenance readiness">
+        <section class="ledger-card" aria-label="Upstream EHR and data provenance readiness">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">Upstream data &amp; provenance feeds</h3>
-              <p class="panel-sub">Toggle EHR and pharmacy feed verification to re-rank workflow foundations vs AI wrappers live.</p>
+              <h3 class="panel-title">Upstream PA, EHR &amp; RTS feeds</h3>
+              <p class="panel-sub">Toggle feed readiness to watch deterministic Day-18 workflow tools vs generative AI wrappers re-rank live.</p>
             </div>
           </div>
 
@@ -934,33 +624,44 @@ function renderPmView(model, viewRootEl) {
 
           <div class="btn-row">
             <button type="button" class="btn-primary" id="btn-toggle-all-deps">
-              ${allReady ? 'Reset to Month 6 feed state' : 'Verify all 4 upstream feeds'}
+              ${allReady ? 'Reset to unverified pilot feeds' : 'Verify all 4 upstream feeds'}
             </button>
           </div>
         </section>
 
-        <section class="panel panel-grow" aria-label="PRD problem statement and explicit non-goals">
+        <section class="ledger-card" aria-label="Clinical safety stop rules">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">PRD scope &amp; explicit non-goals</h3>
-              <p class="panel-sub">${escapeHtml(backlog.prd.problem)}</p>
+              <h3 class="panel-title">Clinical safety stop rules</h3>
+              <p class="panel-sub">${escapeHtml(backlog.prd.targetOutcome)}</p>
             </div>
           </div>
-          <ul class="nongoal-list">
-            ${backlog.prd.nonGoals
-              .map((ng) => `<li class="nongoal-item">${escapeHtml(ng)}</li>`)
+          <ul class="guardrail-list">
+            ${backlog.prd.safetyGuardrails
+              .map(
+                (g) => `
+                <li class="guardrail-item">
+                  <div class="guardrail-top">
+                    <span class="mono guardrail-code">${escapeHtml(g.id)}</span>
+                    <span class="pill pill-accent">${escapeHtml(g.threshold)}</span>
+                  </div>
+                  <div class="guardrail-title">${escapeHtml(g.rule)}</div>
+                  <p class="guardrail-stop">Stop rule: ${escapeHtml(g.stopAction)}</p>
+                </li>
+              `
+              )
               .join('')}
           </ul>
         </section>
       </div>
 
-      <section class="panel panel-lead" aria-label="Dependency-weighted product backlog">
+      <section class="ledger-card" aria-label="Dependency-weighted product backlog">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title">Dependency-weighted backlog ranker</h3>
-            <p class="panel-sub">Ranks candidate features by Impact / Effort adjusted for feed readiness and unverified-AI rework drag.</p>
+            <h3 class="panel-title">Dependency-weighted PM backlog ranker</h3>
+            <p class="panel-sub">Proves why shipping an AI PA drafter (BL-06) before HL7 lab provenance and RxNorm PA rules fails in store queues.</p>
           </div>
-          <span class="pill pill-accent">${backlog.ranked.length} candidate epics</span>
+          <span class="pill pill-accent">${backlog.ranked.length} epics</span>
         </div>
 
         <div class="backlog-list">
@@ -989,27 +690,27 @@ function renderPmView(model, viewRootEl) {
               return `
                 <article class="backlog-row ${item.rank === 1 ? 'is-top' : ''}">
                   <div class="backlog-rank-col">
-                    <span class="rank-num">Rank ${item.rank}</span>
-                    <span class="rank-shift ${shiftCls}">${escapeHtml(shiftText)}</span>
+                    <span class="rank-num mono">Rank ${item.rank}</span>
+                    <span class="rank-shift mono ${shiftCls}">${escapeHtml(shiftText)}</span>
                   </div>
 
                   <div class="backlog-main">
                     <div class="backlog-header-line">
                       <div class="backlog-title-group">
-                        <span class="backlog-id">${escapeHtml(item.id)}</span>
+                        <span class="backlog-id mono">${escapeHtml(item.id)}</span>
                         <span class="backlog-title">${escapeHtml(item.title)}</span>
                         <span class="meta-tag ${item.category === 'ai_wrapper' ? 'is-ai' : ''}">${escapeHtml(item.categoryLabel)}</span>
                       </div>
                       <div class="backlog-status-group">
                         <span class="pill ${gatePillClass(item.statusCode)}">${escapeHtml(item.status)}</span>
-                        <span class="score-line">
+                        <span class="score-line mono">
                           <span>${item.weightedScore.toFixed(1)} pts</span>
                           <span class="score-naive">(naive ${item.naiveScore.toFixed(1)})</span>
                         </span>
                       </div>
                     </div>
                     <p class="backlog-rationale">${escapeHtml(item.rationale)}</p>
-                    <div class="backlog-deps-line" aria-label="Required upstream feeds">
+                    <div class="backlog-deps-line">
                       <span class="backlog-deps-label">Feeds:</span>
                       ${depTagsHtml}
                     </div>
@@ -1019,135 +720,26 @@ function renderPmView(model, viewRootEl) {
             })
             .join('')}
         </div>
+
+        <details class="method-drawer">
+          <summary>How dependency-weighted scoring penalizes unverified AI wrappers</summary>
+          <div class="method-body">
+            <p>
+              Naive impact-over-effort scoring ranks generative summaries (BL-05, 26.6 pts) and AI prior-authorization drafters (BL-06, 21.3 pts) ahead of Day-18 workflow routing. Dependency-weighted scoring applies quadratic readiness decay plus up to 6.5 rework penalty points until HL7 lab timestamps, RxNorm PA rules, and override audit telemetry are verified.
+            </p>
+            <p>
+              PRD explicit non-goals: ${escapeHtml(backlog.prd.nonGoals.join(' '))}
+            </p>
+          </div>
+        </details>
       </section>
     </div>
-
-    <div class="dual-panels stretch-pair">
-      <section class="panel cohort-table-wrap" aria-label="Matched-cohort pilot evaluation">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">Matched-cohort pilot readout</h3>
-            <p class="panel-sub">18 pilot clinics vs 18 propensity-matched Harborline control clinics over 6 months.</p>
-          </div>
-        </div>
-        <div class="cohort-desktop-wrap">
-          <table class="ledger-table">
-            <thead>
-              <tr>
-                <th>Cohort measure</th>
-                <th class="num">Pilot</th>
-                <th class="num">Control</th>
-                <th class="num">DiD delta</th>
-                <th class="num">Scale gate</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${backlog.prd.cohortComparison
-                .map(
-                  (row) => `
-                  <tr>
-                    <td>${escapeHtml(row.metric)}</td>
-                    <td class="num">${escapeHtml(row.pilot)}</td>
-                    <td class="num">${escapeHtml(row.matchedControl)}</td>
-                    <td class="num">${escapeHtml(row.didLift)}</td>
-                    <td class="num">${escapeHtml(row.targetAtScale)}</td>
-                  </tr>
-                `
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </div>
-        <div class="cohort-mobile-list">
-          ${backlog.prd.cohortComparison
-            .map(
-              (row) => `
-              <div class="raci-mobile-card">
-                <div class="raid-title">${escapeHtml(row.metric)}</div>
-                <div class="mobile-kv-grid">
-                  <div><div class="mobile-kv-label">Pilot (18 sites)</div><div class="mono">${escapeHtml(row.pilot)}</div></div>
-                  <div><div class="mobile-kv-label">Control (18 sites)</div><div class="mono">${escapeHtml(row.matchedControl)}</div></div>
-                  <div><div class="mobile-kv-label">DiD delta</div><div class="mono">${escapeHtml(row.didLift)}</div></div>
-                  <div><div class="mobile-kv-label">Scale gate</div><div class="mono">${escapeHtml(row.targetAtScale)}</div></div>
-                </div>
-              </div>
-            `
-            )
-            .join('')}
-        </div>
-      </section>
-
-      <section class="panel" aria-label="PRD problem spec and clinical safety guardrails">
-        <div class="panel-head">
-          <div>
-            <h3 class="panel-title">Clinical safety stop rules</h3>
-            <p class="panel-sub">${escapeHtml(backlog.prd.targetOutcome)}</p>
-          </div>
-        </div>
-
-        <ul class="guardrail-list">
-          ${backlog.prd.safetyGuardrails
-            .map(
-              (g) => `
-              <li class="guardrail-item">
-                <div class="guardrail-top">
-                  <span class="mono guardrail-code">${escapeHtml(g.id)}</span>
-                  <span class="pill pill-accent">${escapeHtml(g.threshold)}</span>
-                </div>
-                <div class="guardrail-title">${escapeHtml(g.rule)}</div>
-                <p class="guardrail-stop">Stop rule: ${escapeHtml(g.stopAction)}</p>
-              </li>
-            `
-            )
-            .join('')}
-        </ul>
-      </section>
-    </div>
-
-    <details class="method-drawer">
-      <summary>How dependency-weighted backlog scoring penalizes fragile AI wrappers</summary>
-      <div class="method-body">
-        <p>
-          Naive roadmap scoring divides Base Impact by Effort Weeks, placing generative summaries (Rank 1, 26.6 pts) and PA drafters (Rank 2, 21.3 pts) ahead of data plumbing. Dependency-weighted scoring multiplies naive ROI by feed readiness confidence and subtracts rework drag when required provenance feeds are missing.
-        </p>
-        <p>
-          Deterministic workflow tools degrade predictably when an interface is pending, whereas generative clinical wrappers suffer quadratic readiness decay plus up to 6.5 points of verification rework penalty until HL7 lab recency and clinician audit telemetry are verified.
-        </p>
-      </div>
-    </details>
   `;
-
-  viewRootEl.querySelectorAll('[data-dep-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.depToggle;
-      appState.dependencies = {
-        ...appState.dependencies,
-        [id]: !appState.dependencies[id]
-      };
-      renderAll();
-    });
-  });
-
-  document.getElementById('btn-toggle-all-deps')?.addEventListener('click', () => {
-    if (allReady) {
-      const m6 = SCENARIO_PRESETS.find((p) => p.id === 'month6-actuals');
-      appState.dependencies = { ...m6.dependencies };
-    } else {
-      appState.dependencies = {
-        hl7LabProvenance: true,
-        rxnormFormularySync: true,
-        dispenseWebhook: true,
-        auditTelemetry: true
-      };
-    }
-    renderAll();
-  });
 }
 
-function renderPmoView(model, viewRootEl) {
+function renderWorkbenchPmoSubView(model) {
   const { governance } = model;
   const filterTypes = ['All', 'Risk', 'Assumption', 'Issue', 'Decision'];
-
   const visibleRaid =
     appState.raidFilter === 'All'
       ? governance.raidRows
@@ -1168,7 +760,7 @@ function renderPmoView(model, viewRootEl) {
       return `
         <div class="flow-step">
           <div class="flow-step-top">
-            <span class="flow-step-code">${escapeHtml(m.id)}</span>
+            <span class="flow-step-code mono">${escapeHtml(m.id)}</span>
             <span class="pill ${pillCls}">${escapeHtml(m.stateLabel)}</span>
           </div>
           <div class="flow-step-name">${escapeHtml(m.label)}</div>
@@ -1187,24 +779,44 @@ function renderPmoView(model, viewRootEl) {
     { key: 'FieldOps', label: 'Field Ops', short: 'Ops' }
   ];
 
-  viewRootEl.innerHTML = `
-    <section class="flow-card" aria-label="Critical path milestone flow">
-      <div class="flow-header">
-        <span class="flow-title">Critical-path rollout milestones</span>
-        <span class="flow-caption">Wave 1 activation holds automatically while any critical RAID blocker or replay escape remains open</span>
+  return `
+    <div class="wb-banner">
+      <div class="wb-banner-copy">
+        <span class="pill ${gatePillClass(governance.gateCode)}">PMO Cutover · ${escapeHtml(governance.gate)}</span>
+        <h2 class="wb-banner-title">${escapeHtml(governance.headline)}</h2>
+        <p class="wb-banner-sub">${escapeHtml(governance.nextMove)}</p>
+      </div>
+      <div class="wb-banner-stats">
+        <div>
+          <span class="verdict-kpi-label">Critical RAID holds</span>
+          <span class="verdict-kpi-val mono">${governance.openCriticalCount}</span>
+          <span class="verdict-kpi-sub">0 required for cutover</span>
+        </div>
+        <div>
+          <span class="verdict-kpi-label">8-wk shadow replay</span>
+          <span class="verdict-kpi-val mono">${governance.replay.meanAgreementPct.toFixed(1)}%</span>
+          <span class="verdict-kpi-sub">1,840 encounters</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="ledger-card" aria-label="Critical path milestone flow">
+      <div class="workflow-strip-head">
+        <span class="workflow-strip-title">Critical-path rollout milestones</span>
+        <span class="workflow-strip-note">Wave 1 holds automatically if any critical RAID blocker or stale-lab escape is open</span>
       </div>
       <div class="flow-strip-5">${milestoneHtml}</div>
     </section>
 
-    <div class="workspace-split-pmo stretch-pair">
-      <section class="panel panel-lead" aria-label="Interactive RAID governance log">
+    <div class="workspace-split-pmo">
+      <section class="ledger-card" aria-label="Interactive RAID governance log">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">RAID governance log</h3>
-            <p class="panel-sub">Risks, Assumptions, Issues, and Decisions governing Wave 1 activation.</p>
+            <p class="panel-sub">Risks, Assumptions, Issues, and Decisions governing Wave 1 store activation.</p>
           </div>
           <button type="button" class="btn-primary" id="btn-clear-cutover">
-            ${governance.cutoverReady ? 'Restore Month 6 holds' : 'Clear all Wave 1 blockers'}
+            ${governance.cutoverReady ? 'Restore pilot holds' : 'Clear all Wave 1 blockers'}
           </button>
         </div>
 
@@ -1221,9 +833,7 @@ function renderPmoView(model, viewRootEl) {
                   type="button"
                   class="filter-pill ${appState.raidFilter === ft ? 'is-active' : ''}"
                   data-raid-filter="${ft}"
-                >
-                  ${escapeHtml(label)}
-                </button>
+                >${escapeHtml(label)}</button>
               `;
             })
             .join('')}
@@ -1240,15 +850,10 @@ function renderPmoView(model, viewRootEl) {
                   : row.severity === 'high'
                     ? 'pill-warn'
                     : 'pill-neutral';
-
               const canToggle = row.type !== 'Decision';
               const sevLabel = row.severity.charAt(0).toUpperCase() + row.severity.slice(1);
               const statusLabel =
-                row.status === 'locked'
-                  ? 'Locked'
-                  : row.status === 'mitigated'
-                    ? 'Mitigated'
-                    : 'Open';
+                row.status === 'locked' ? 'Locked' : row.status === 'mitigated' ? 'Mitigated' : 'Open';
 
               return `
                 <article class="raid-card ${row.isCriticalOpen ? 'is-critical-open' : ''}">
@@ -1262,7 +867,7 @@ function renderPmoView(model, viewRootEl) {
                   <div class="raid-title">${escapeHtml(row.title)}</div>
                   <p class="raid-copy">Mitigation: ${escapeHtml(row.mitigation)}</p>
                   <div class="raid-foot">
-                    <span class="raid-meta">Owner: ${escapeHtml(row.owner)} · Gate window: ${escapeHtml(row.dueWindow)}</span>
+                    <span class="raid-meta">Owner: ${escapeHtml(row.owner)} · Window: ${escapeHtml(row.dueWindow)}</span>
                     ${
                       canToggle
                         ? `<button type="button" class="btn-inline" data-raid-toggle="${escapeHtml(row.id)}">
@@ -1279,11 +884,11 @@ function renderPmoView(model, viewRootEl) {
       </section>
 
       <div class="column-stack">
-        <section class="panel panel-lead" aria-label="8-week shadow replay and clinical safety cutover checks">
+        <section class="ledger-card" aria-label="8-week shadow replay and clinical safety cutover checks">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">8-week shadow replay &amp; cutover checks</h3>
-              <p class="panel-sub">1,840 de-identified historical encounters replayed against pharmacist and physician adjudication.</p>
+              <h3 class="panel-title">8-week shadow replay &amp; safety gate</h3>
+              <p class="panel-sub">1,840 de-identified encounters replayed against pharmacist and physician adjudication.</p>
             </div>
             <span class="pill ${governance.cutoverReady ? 'pill-ok' : 'pill-err'}">
               ${governance.cutoverReady ? 'Cutover green' : 'Cutover held'}
@@ -1296,11 +901,11 @@ function renderPmoView(model, viewRootEl) {
                 const barHeight = Math.round(((w.ruleAgreementPct - 95) / 5) * 100);
                 return `
                   <div class="replay-col">
-                    <span class="replay-pct">${w.ruleAgreementPct.toFixed(1)}%</span>
+                    <span class="replay-pct mono">${w.ruleAgreementPct.toFixed(1)}%</span>
                     <div class="replay-bar-wrap">
                       <div class="replay-bar" style="height: ${Math.max(18, Math.min(100, barHeight))}%"></div>
                     </div>
-                    <span class="replay-wk">${escapeHtml(w.week)}</span>
+                    <span class="replay-wk mono">${escapeHtml(w.week)}</span>
                   </div>
                 `;
               })
@@ -1330,7 +935,7 @@ function renderPmoView(model, viewRootEl) {
                     <div class="safety-top">
                       <div class="safety-info">
                         <span class="safety-name">${escapeHtml(chk.label)}</span>
-                        <span class="safety-meta">Measured: ${escapeHtml(chk.measured)} · Gate rule: ${escapeHtml(chk.threshold)}</span>
+                        <span class="safety-meta">Measured: ${escapeHtml(chk.measured)} · Rule: ${escapeHtml(chk.threshold)}</span>
                       </div>
                       <span class="pill ${chk.passed ? 'pill-ok' : 'pill-err'}">${chk.passed ? 'Pass' : 'Hold'}</span>
                     </div>
@@ -1342,11 +947,11 @@ function renderPmoView(model, viewRootEl) {
           </div>
         </section>
 
-        <section class="panel panel-grow" aria-label="Cross-functional RACI matrix">
+        <section class="ledger-card" aria-label="Cross-functional RACI matrix">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">Cross-functional RACI governance</h3>
-              <p class="panel-sub">Single Accountable (A) executive owner enforced across all five rollout streams.</p>
+              <h3 class="panel-title">Single-Accountable RACI governance</h3>
+              <p class="panel-sub">Enforces exactly one Accountable (A) executive owner per workstream.</p>
             </div>
             <span class="pill ${governance.raci.valid ? 'pill-ok' : 'pill-err'}">
               ${governance.raci.valid ? 'Single-A verified (5 / 5)' : 'RACI conflict'}
@@ -1371,7 +976,7 @@ function renderPmoView(model, viewRootEl) {
                         .map((c) => {
                           const code = row[c.key];
                           const cls = code === 'A' ? 'is-a' : code === 'R' ? 'is-r' : '';
-                          return `<td><span class="raci-badge ${cls}">${escapeHtml(code)}</span></td>`;
+                          return `<td><span class="raci-badge mono ${cls}">${escapeHtml(code)}</span></td>`;
                         })
                         .join('')}
                     </tr>
@@ -1406,6 +1011,240 @@ function renderPmoView(model, viewRootEl) {
       </div>
     </div>
   `;
+}
+
+function renderWorkbenchCfoSubView(model) {
+  const { finance } = model;
+  const { bridge, schedule, levers } = finance;
+  const maxBridgeAbs = Math.max(
+    360_000,
+    Math.abs(bridge.planMonthlyNetUsd),
+    Math.abs(bridge.actualMonthlyNetUsd),
+    ...bridge.steps.map((s) => Math.abs(s.deltaUsd))
+  );
+
+  const bridgeRows = [
+    {
+      name: 'Illustrative wave plan monthly contribution',
+      detail: 'Steady-state baseline before capex',
+      amount: bridge.planMonthlyNetUsd,
+      fillCls: 'fill-anchor'
+    },
+    ...bridge.steps.map((st) => ({
+      name: st.label,
+      detail: `${st.actualDisplay} vs ${st.planDisplay} plan`,
+      amount: st.deltaUsd,
+      fillCls: st.deltaUsd >= 0 ? 'fill-pos' : 'fill-neg'
+    })),
+    {
+      name: 'Simulated steady-state monthly contribution',
+      detail: 'Run rate before staged Wave 1 & 2 capex',
+      amount: bridge.actualMonthlyNetUsd,
+      fillCls: bridge.actualMonthlyNetUsd >= 0 ? 'fill-anchor' : 'fill-neg'
+    }
+  ];
+
+  const paybackText =
+    schedule.paybackMonths === null ? 'No payback in 36 mo' : `${schedule.paybackMonths.toFixed(1)} mo`;
+
+  return `
+    <div class="wb-banner">
+      <div class="wb-banner-copy">
+        <span class="pill ${gatePillClass(finance.gateCode)}">Illustrative 3-Yr Wave DCF · ${escapeHtml(finance.gate)}</span>
+        <h2 class="wb-banner-title">${escapeHtml(finance.headline)}</h2>
+        <p class="wb-banner-sub">${escapeHtml(finance.nextMove)}</p>
+      </div>
+      <div class="wb-banner-stats">
+        <div>
+          <span class="verdict-kpi-label">3-yr NPV (9% hurdle)</span>
+          <span class="verdict-kpi-val mono">${escapeHtml(formatUsdCompact(schedule.npv3YearUsd))}</span>
+          <span class="verdict-kpi-sub">Net of $2.10M staged capex</span>
+        </div>
+        <div>
+          <span class="verdict-kpi-label">Payback window</span>
+          <span class="verdict-kpi-val mono">${escapeHtml(paybackText)}</span>
+          <span class="verdict-kpi-sub">Cap 24.0 months</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="workspace-split">
+      <section class="ledger-card" aria-label="Multi-wave capital schedule levers">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">Illustrative 36-month wave levers</h3>
+            <p class="panel-sub">Staged multi-wave capital budgeting engine (replace parameters after Week-1 finance pull).</p>
+          </div>
+        </div>
+
+        <div class="lever-list">
+          ${LEVER_SPECS.map((spec) => {
+            const val = levers[spec.key];
+            const valText = spec.unit === 'min' ? `${val.toFixed(1)} min` : `${Math.round(val)}%`;
+            const planText = spec.unit === 'min' ? `${spec.plan.toFixed(1)} min` : `${spec.plan}%`;
+            return `
+              <div class="lever-item">
+                <div class="lever-top">
+                  <label class="lever-label" for="slider-${spec.key}">${escapeHtml(spec.label)}</label>
+                  <span class="lever-readout">
+                    <span class="lever-val mono">${escapeHtml(valText)}</span>
+                    <span class="lever-plan">Plan ${escapeHtml(planText)}</span>
+                  </span>
+                </div>
+                <input
+                  id="slider-${spec.key}"
+                  class="lever-slider"
+                  type="range"
+                  min="${spec.min}"
+                  max="${spec.max}"
+                  step="${spec.step}"
+                  value="${val}"
+                  data-lever="${spec.key}"
+                >
+                <p class="lever-note">${escapeHtml(spec.proofNote)}</p>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary" id="btn-apply-wave1-levers">Apply Wave 1 target</button>
+          <button type="button" class="btn-ghost" id="btn-reset-m6-levers">Reset bottleneck levers</button>
+        </div>
+      </section>
+
+      <section class="ledger-card" aria-label="Telescoping monthly variance bridge">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">Telescoping monthly variance bridge</h3>
+            <p class="panel-sub">Exact sequential decomposition from plan (${formatUsdCompact(bridge.planMonthlyNetUsd)}/mo) to simulated run rate (${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo).</p>
+          </div>
+          <span class="pill ${bridge.totalVarianceUsd >= 0 ? 'pill-ok' : 'pill-err'}">
+            Delta ${escapeHtml(formatUsdCompact(bridge.totalVarianceUsd))}/mo
+          </span>
+        </div>
+
+        <div class="bridge-list">
+          ${bridgeRows
+            .map((row, idx) => {
+              const widthPct = Math.max(4, Math.min(100, (Math.abs(row.amount) / maxBridgeAbs) * 100));
+              const isEndpoint = idx === 0 || idx === bridgeRows.length - 1;
+              const amtCls = isEndpoint ? '' : row.amount >= 0 ? 'amount-pos' : 'amount-neg';
+              return `
+                <div class="bridge-row">
+                  <div class="bridge-meta">
+                    <div class="bridge-label-wrap">
+                      <span class="bridge-name">${escapeHtml(row.name)}</span>
+                      <span class="bridge-detail">${escapeHtml(row.detail)}</span>
+                    </div>
+                    <span class="bridge-amount mono ${amtCls}">${escapeHtml(formatUsdCompact(row.amount))}/mo</span>
+                  </div>
+                  <div class="bridge-track">
+                    <div class="bridge-fill ${row.fillCls}" style="width: ${widthPct.toFixed(1)}%"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderWorkbenchView(model, viewRootEl) {
+  let subBodyHtml = '';
+  if (appState.workbenchSubTab === 'pmo') {
+    subBodyHtml = renderWorkbenchPmoSubView(model);
+  } else if (appState.workbenchSubTab === 'cfo') {
+    subBodyHtml = renderWorkbenchCfoSubView(model);
+  } else {
+    subBodyHtml = renderWorkbenchPmSubView(model);
+  }
+
+  viewRootEl.innerHTML = `
+    <section class="section-intro">
+      <div class="workbench-top-bar">
+        <div>
+          <div class="pitch-hero-top">
+            <span class="pill pill-accent">Section 4 · PM &amp; Cutover Workbench</span>
+            <span class="hero-context">AI-vs-workflow sequencing, RAID, single-A RACI &amp; 8-week replay</span>
+          </div>
+          <h1 class="section-headline">Sequence data plumbing before AI wrappers, and gate store cutover</h1>
+        </div>
+
+        <div class="scenario-picker">
+          <label class="scenario-label" for="scenario-select">State preset</label>
+          <select id="scenario-select" class="scenario-select" aria-label="Select workbench readout preset">
+            ${SCENARIO_PRESETS.map(
+              (p) =>
+                `<option value="${escapeHtml(p.id)}" ${p.id === appState.presetId ? 'selected' : ''}>${escapeHtml(p.shortLabel)}</option>`
+            ).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="subtab-bar" role="tablist" aria-label="Workbench views">
+        ${WORKBENCH_TABS.map((tab) => {
+          const active = appState.workbenchSubTab === tab.id;
+          return `
+            <button
+              type="button"
+              role="tab"
+              class="subtab-btn ${active ? 'is-active' : ''}"
+              data-wb-tab="${escapeHtml(tab.id)}"
+              aria-selected="${active ? 'true' : 'false'}"
+            >${escapeHtml(tab.title)}</button>
+          `;
+        }).join('')}
+      </div>
+    </section>
+
+    ${subBodyHtml}
+  `;
+
+  viewRootEl.querySelector('#scenario-select')?.addEventListener('change', (e) => {
+    const nextPreset = createInitialState(e.target.value);
+    appState = {
+      ...appState,
+      ...nextPreset
+    };
+    renderAll();
+  });
+
+  viewRootEl.querySelectorAll('[data-wb-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.workbenchSubTab = btn.dataset.wbTab;
+      renderAll();
+    });
+  });
+
+  viewRootEl.querySelectorAll('[data-dep-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.depToggle;
+      appState.dependencies = {
+        ...appState.dependencies,
+        [id]: !appState.dependencies[id]
+      };
+      renderAll();
+    });
+  });
+
+  document.getElementById('btn-toggle-all-deps')?.addEventListener('click', () => {
+    const allReady = model.backlog.readyFeedCount === model.backlog.totalFeedCount;
+    if (allReady) {
+      const m6 = SCENARIO_PRESETS.find((p) => p.id === 'month6-actuals');
+      appState.dependencies = { ...m6.dependencies };
+    } else {
+      appState.dependencies = {
+        hl7LabProvenance: true,
+        rxnormFormularySync: true,
+        dispenseWebhook: true,
+        auditTelemetry: true
+      };
+    }
+    renderAll();
+  });
 
   viewRootEl.querySelectorAll('[data-raid-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1450,7 +1289,7 @@ function renderPmoView(model, viewRootEl) {
   });
 
   document.getElementById('btn-clear-cutover')?.addEventListener('click', () => {
-    if (governance.cutoverReady) {
+    if (model.governance.cutoverReady) {
       const m6 = SCENARIO_PRESETS.find((p) => p.id === 'month6-actuals');
       appState.raidStatuses = { ...m6.raidStatuses };
       appState.replaySafety = { ...m6.replaySafety };
@@ -1461,60 +1300,67 @@ function renderPmoView(model, viewRootEl) {
     }
     renderAll();
   });
+
+  viewRootEl.querySelectorAll('[data-lever]').forEach((input) => {
+    input.addEventListener('input', (e) => {
+      const key = e.target.dataset.lever;
+      const activeId = document.activeElement?.id;
+      appState.levers = {
+        ...appState.levers,
+        [key]: Number(e.target.value)
+      };
+      renderAll();
+      if (activeId) {
+        document.getElementById(activeId)?.focus();
+      }
+    });
+  });
+
+  document.getElementById('btn-apply-wave1-levers')?.addEventListener('click', () => {
+    const w1 = SCENARIO_PRESETS.find((p) => p.id === 'wave1-remediated');
+    appState.levers = { ...w1.levers };
+    renderAll();
+  });
+
+  document.getElementById('btn-reset-m6-levers')?.addEventListener('click', () => {
+    const m6 = SCENARIO_PRESETS.find((p) => p.id === 'month6-actuals');
+    appState.levers = { ...m6.levers };
+    renderAll();
+  });
 }
 
 function renderAll() {
-  const scenarioSelect = document.getElementById('scenario-select');
   const lensTabsEl = document.getElementById('lens-tabs');
-  const decisionBannerEl = document.getElementById('decision-banner');
   const viewRootEl = document.getElementById('view-root');
-  if (!scenarioSelect || !lensTabsEl || !decisionBannerEl || !viewRootEl) return;
+  if (!lensTabsEl || !viewRootEl) return;
 
-  scenarioSelect.value = appState.presetId;
-  const model = evaluateDeskState({
-    ...appState,
-    levers: appState.levers,
-    dependencies: appState.dependencies,
-    raidStatuses: appState.raidStatuses,
-    replaySafety: appState.replaySafety
-  });
+  const model = evaluateDeskState(appState);
+  renderLensTabs(lensTabsEl);
 
-  renderLensTabs(model, lensTabsEl);
-  renderDecisionBanner(model, decisionBannerEl);
-
-  if (appState.activeLens === 'overview') renderOverviewView(model, viewRootEl);
-  else if (appState.activeLens === 'cfo') renderCfoView(model, viewRootEl);
-  else if (appState.activeLens === 'pm') renderPmView(model, viewRootEl);
-  else renderPmoView(model, viewRootEl);
+  if (appState.activeLens === 'evidence') {
+    renderEvidenceView(model, viewRootEl);
+  } else if (appState.activeLens === 'data-ask') {
+    renderDataAskView(model, viewRootEl);
+  } else if (appState.activeLens === 'workbench') {
+    renderWorkbenchView(model, viewRootEl);
+  } else {
+    renderPitchView(model, viewRootEl);
+  }
 }
 
 function initApp() {
-  const scenarioSelect = document.getElementById('scenario-select');
-  if (!scenarioSelect) return;
-
-  scenarioSelect.innerHTML = SCENARIO_PRESETS.map(
-    (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.shortLabel)}</option>`
-  ).join('');
-
-  scenarioSelect.addEventListener('change', (e) => {
-    const nextPreset = createInitialState(e.target.value);
-    appState = {
-      ...appState,
-      ...nextPreset
-    };
-    renderAll();
-  });
-
   document.getElementById('brand-home')?.addEventListener('click', (e) => {
     e.preventDefault();
-    appState.activeLens = 'overview';
-    renderAll();
+    switchLens('pitch');
   });
 
-  if (typeof window !== 'undefined' && window.matchMedia) {
-    const mq = window.matchMedia('(max-width: 640px)');
-    mq.addEventListener?.('change', () => {
-      if (appState.activeLens === 'overview') renderAll();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('hashchange', () => {
+      const next = readInitialLensFromHash();
+      if (next !== appState.activeLens) {
+        appState.activeLens = next;
+        renderAll();
+      }
     });
   }
 

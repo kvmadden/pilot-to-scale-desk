@@ -1,8 +1,8 @@
 {
   "name": "pilot-to-scale-desk",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Executive stage-gate workbench for multi-site clinical rollout governance, combining 3-year P&L and variance bridges, dependency-weighted product sequencing, and PMO cutover readiness.",
+  "description": "Published-evidence pharmacy pilot-to-scale gate ledger for GLP-1 and chronic-care rollouts, pairing named clinical and payer studies with an interactive per-1,000-starts margin simulator, Week-1 data ask, dependency-weighted PM backlog ranker, and PMO cutover gate.",
   "type": "module",
   "bin": {
     "pilot-desk": "./bin/pilot-desk.mjs"

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Executive CLI for Harborline Health Pilot-to-Scale Desk.
+// Executive CLI for the Published-Evidence Pharmacy Pilot-to-Scale Desk.
 
 import {
   SCENARIO_PRESETS,
@@ -50,27 +50,26 @@ function parseArgs(argv) {
 }
 
 function renderScenarioReport(presetLabel, result) {
-  const { finance, backlog, governance, footprint } = result;
+  const { scaleGate, finance, backlog, governance, footprint } = result;
   const paybackText =
     finance.schedule.paybackMonths === null
       ? 'No payback in 36 mo'
       : `${finance.schedule.paybackMonths.toFixed(1)} mo`;
 
   const lines = [
-    `${footprint.systemName} · ${presetLabel}`,
-    `  Footprint: ${footprint.pilotClinics} pilot clinics -> ${footprint.fullScaleClinics} clinics / ${footprint.fullScalePharmacies} pharmacies`,
-    `  CFO Gate:  [${finance.gate.toUpperCase()}]  3-yr NPV ${formatUsdCompact(finance.schedule.npv3YearUsd)} | 3-yr P&L ${formatUsdCompact(finance.schedule.cumulative3YearPnlUsd)} | Payback ${paybackText}`,
-    `  Bridge:    Plan ${formatUsdCompact(finance.bridge.planMonthlyNetUsd)}/mo -> Current ${formatUsdCompact(finance.bridge.actualMonthlyNetUsd)}/mo (Delta ${formatUsdCompact(finance.bridge.totalVarianceUsd)}/mo)`,
+    `${footprint.programName} · ${presetLabel}`,
+    `  Scale Gate: [${scaleGate.badgeLabel}]  Per-1,000-starts net ${formatUsdCompact(scaleGate.netMarginPer1000Usd)} | 12-mo persistence ${scaleGate.achievedPersistence12MoPct}% | Bench ${scaleGate.sliders.benchMinutesPerIntervention.toFixed(1)} min`,
+    `  CFO Gate:   [${finance.gate.toUpperCase()}]  3-yr NPV ${formatUsdCompact(finance.schedule.npv3YearUsd)} | 3-yr P&L ${formatUsdCompact(finance.schedule.cumulative3YearPnlUsd)} | Payback ${paybackText}`,
     `  PM Rank #1: ${backlog.topPick.id} ${backlog.topPick.title} (score ${backlog.topPick.weightedScore.toFixed(1)} | ${backlog.readyFeedCount}/${backlog.totalFeedCount} feeds verified | ${backlog.blockedAiCount} AI wrappers held)`,
-    `  PMO Gate:  [${governance.gate.toUpperCase()}]  ${governance.openCriticalCount} critical RAID blockers | ${governance.failedSafetyCount} failed safety checks`,
-    `  Next move: ${finance.nextMove}`
+    `  PMO Gate:   [${governance.gate.toUpperCase()}]  ${governance.openCriticalCount} critical RAID blockers | ${governance.failedSafetyCount} failed safety checks`,
+    `  Next move:  ${scaleGate.rationale}`
   ];
   return lines.join('\n');
 }
 
 function printHelp() {
   const helpText = [
-    'Pilot-to-Scale Desk CLI (Harborline Health synthetic rollout)',
+    'Pilot-to-Scale Desk CLI (Published-Evidence Pharmacy Scale Gate)',
     '',
     'Usage:',
     '  node ./bin/pilot-desk.mjs --all',
