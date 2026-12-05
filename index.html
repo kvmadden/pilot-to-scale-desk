@@ -3,51 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pilot-to-Scale Desk · Multi-Site Clinical Rollout &amp; P&amp;L Governance</title>
-  <meta name="description" content="Executive stage-gate workbench modeling 3-year P&amp;L and variance bridges, dependency-weighted product backlog ranking, and PMO cutover readiness across a synthetic 180-clinic, 240-pharmacy rollout.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Pilot-to-Scale Desk · Multi-Site Clinical Rollout Governance</title>
+  <meta name="description" content="Executive stage-gate workbench modeling 3-year P&amp;L and variance bridges, dependency-weighted product sequencing, and PMO cutover readiness across a synthetic 180-clinic, 240-pharmacy rollout.">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Libre+Franklin:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand-block">
-        <div class="brand-row">
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-left">
+        <a href="#overview" class="brand" id="brand-home">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
-              <rect x="3" y="20" width="6" height="9" rx="1.5" fill="currentColor" opacity="0.42"/>
-              <rect x="13" y="13" width="6" height="16" rx="1.5" fill="currentColor" opacity="0.72"/>
-              <rect x="23" y="5" width="6" height="24" rx="1.5" fill="currentColor"/>
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+              <rect x="3" y="20" width="6" height="9" rx="1" fill="currentColor" opacity="0.38"/>
+              <rect x="13" y="13" width="6" height="16" rx="1" fill="currentColor" opacity="0.7"/>
+              <rect x="23" y="5" width="6" height="24" rx="1" fill="currentColor"/>
             </svg>
           </span>
-          <h1 class="brand-title">Pilot-to-Scale Desk</h1>
-        </div>
-        <p class="brand-sub">Harborline Health · 18-clinic cardiometabolic pilot to 180-clinic, 240-pharmacy stage-gate governance</p>
+          <span class="brand-title">Pilot-to-Scale Desk</span>
+        </a>
+        <nav class="mast-tabs" id="lens-tabs" role="tablist" aria-label="Executive governance views"></nav>
       </div>
 
       <div class="scenario-picker">
-        <label class="scenario-label" for="scenario-select">Active readout</label>
+        <label class="scenario-label" for="scenario-select">Readout</label>
         <select id="scenario-select" class="scenario-select" aria-label="Select executive readout preset"></select>
       </div>
     </div>
   </header>
 
   <main class="shell">
-    <nav class="lens-tabs" id="lens-tabs" role="tablist" aria-label="Executive governance views"></nav>
-    <section id="decision-banner" class="decision-banner" aria-live="polite"></section>
+    <section id="decision-banner" class="decision-banner" aria-live="polite" hidden></section>
     <div id="view-root" class="view-root"></div>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p class="footer-note">
-        Screens are demos with fictional data. Harborline Health (180 clinics and 240 pharmacies) is a synthetic health system model for capital allocation, product sequencing, and cutover governance.
-      </p>
+      <div class="footer-author">
+        <strong>Independent portfolio work by Kevin Madden</strong>
+        <p class="footer-note">
+          Built on personal time and equipment, using only public or synthetic data. Not affiliated with or sponsored by any employer. Screens are demos with fictional data.
+        </p>
+      </div>
       <p class="footer-links">
         <a href="https://github.com/kvmadden/pilot-to-scale-desk">Source and tests</a>
-        <span aria-hidden="true">·</span>
-        <a href="./docs/METHODOLOGY.md">Governance and financial methodology</a>
-        <span aria-hidden="true">·</span>
+        <a href="./docs/METHODOLOGY.md">Governance and methodology</a>
         <a href="mailto:kevin@kvmadden.com">kevin@kvmadden.com</a>
       </p>
     </div>

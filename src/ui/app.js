@@ -1,5 +1,5 @@
 // Interactive browser workbench for Pilot-to-Scale Desk.
-// Connects CFO Business Case, PM Dependency Ranker, and PMO Cutover Governance on one state.
+// Connects Overview synthesis, CFO Business Case, PM Dependency Ranker, and PMO Cutover Governance on one state.
 
 import {
   SCENARIO_PRESETS,
@@ -9,36 +9,16 @@ import {
   evaluateDeskState
 } from '../engine/index.js';
 
-const LENS_DEFS = [
-  {
-    id: 'cfo',
-    title: 'Business case & variance',
-    shortTitle: 'CFO business case'
-  },
-  {
-    id: 'pm',
-    title: 'Backlog & dependencies',
-    shortTitle: 'PM backlog ranker'
-  },
-  {
-    id: 'pmo',
-    title: 'Delivery, RAID & cutover',
-    shortTitle: 'PMO cutover gate'
-  }
+export const LENS_DEFS = [
+  { id: 'overview', title: 'Overview' },
+  { id: 'cfo', title: 'CFO business case' },
+  { id: 'pm', title: 'PM backlog' },
+  { id: 'pmo', title: 'PMO cutover' }
 ];
 
-let appState = {
-  ...createInitialState('month6-actuals'),
-  activeLens: 'cfo',
-  raidFilter: 'All'
-};
+const COUNT_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four'];
 
-const scenarioSelect = document.getElementById('scenario-select');
-const lensTabsEl = document.getElementById('lens-tabs');
-const decisionBannerEl = document.getElementById('decision-banner');
-const viewRootEl = document.getElementById('view-root');
-
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -46,7 +26,7 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;');
 }
 
-function formatUsdCompact(usd, alwaysSign = true) {
+export function formatUsdCompact(usd, alwaysSign = true) {
   const sign = usd < 0 ? '-' : alwaysSign ? '+' : '';
   const abs = Math.abs(usd);
   if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
@@ -54,66 +34,388 @@ function formatUsdCompact(usd, alwaysSign = true) {
   return `${sign}$${Math.round(abs)}`;
 }
 
-function gatePillClass(code) {
+export function gatePillClass(code) {
   if (code === 'scale' || code === 'go' || code === 'ready') return 'pill-ok';
   if (code === 'redesign' || code === 'conditional') return 'pill-warn';
   if (code === 'retire' || code === 'hold' || code === 'blocked') return 'pill-err';
   return 'pill-neutral';
 }
 
-function initScenarioPicker() {
-  scenarioSelect.innerHTML = SCENARIO_PRESETS.map(
-    (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`
-  ).join('');
+export function buildOverviewModel(model) {
+  const { finance, backlog, governance, footprint } = model;
+  const { bridge, schedule, levers } = finance;
+  const plan = PILOT_PLAN_ASSUMPTIONS;
 
-  scenarioSelect.addEventListener('change', (e) => {
-    const nextPreset = createInitialState(e.target.value);
-    appState = {
-      ...appState,
-      ...nextPreset
-    };
-    renderAll();
+  const negSteps = bridge.steps.filter((st) => st.deltaUsd < -500);
+  const posSteps = bridge.steps.filter((st) => st.deltaUsd > 500);
+  const deltaText = `${formatUsdCompact(bridge.totalVarianceUsd)}/mo`;
+
+  let headlineHtml = '';
+  let headlinePlain = '';
+  if (Math.abs(bridge.totalVarianceUsd) < 500) {
+    headlinePlain = 'Pilot levers match the 180-clinic financial plan';
+    headlineHtml = `Pilot levers match the <em class="tone-accent">180-clinic financial plan</em>`;
+  } else if (bridge.totalVarianceUsd > 0) {
+    const liftWord = posSteps.length === 4 ? 'Four operating gains add' : 'Remediated levers add';
+    headlinePlain = `${liftWord} ${deltaText} above the pilot plan`;
+    headlineHtml = `${liftWord} <em class="tone-ok">${escapeHtml(deltaText)}</em> above the pilot plan`;
+  } else if (negSteps.length > 0) {
+    const countWord = COUNT_WORDS[negSteps.length] || String(negSteps.length);
+    const verb = negSteps.length === 1 ? 'operating drag erases' : 'operating drags erase';
+    headlinePlain = `${countWord} ${verb} ${deltaText} from the pilot plan`;
+    headlineHtml = `${escapeHtml(countWord)} ${verb} <em class="tone-err">${escapeHtml(deltaText)}</em> from the pilot plan`;
+  } else {
+    headlinePlain = `Current assumptions trail the pilot plan by ${deltaText}`;
+    headlineHtml = `Current assumptions trail the pilot plan by <em class="tone-err">${escapeHtml(deltaText)}</em>`;
+  }
+
+  const standfirstLead =
+    `Intake completion at ${Math.round(levers.clinicCompletionPct)}% vs ${plan.clinicCompletionPct}% plan, ` +
+    `${Math.round(levers.referralPullThroughPct)}% specialty pull-through vs ${plan.referralPullThroughPct}% plan, ` +
+    `${Math.round(levers.reimbursementMixPct)}% value-based mix, and ${levers.clinicianMinutesPerEncounter.toFixed(1)} min clinician review ` +
+    `set full-scale run rate at ${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo.`;
+
+  const npvText = formatUsdCompact(schedule.npv3YearUsd);
+  const unitPositive = schedule.fullScaleMonthly.netContributionUsd > 0;
+  let standfirstVerdict = '';
+  if (finance.gateCode === 'scale') {
+    const paybackStr = schedule.paybackMonths !== null ? `${schedule.paybackMonths.toFixed(1)} months` : 'under 24 months';
+    standfirstVerdict = `Three-year NPV reaches ${npvText} (${finance.gate}) with ${paybackStr} payback across ${footprint.fullScaleClinics} clinics and ${footprint.fullScalePharmacies} pharmacies.`;
+  } else if (finance.gateCode === 'retire') {
+    standfirstVerdict = `Three-year NPV drops to ${npvText} (${finance.gate}) as steady-state monthly unit margin turns negative before rollout capex.`;
+  } else {
+    standfirstVerdict = unitPositive
+      ? `Three-year NPV drops to ${npvText} (${finance.gate}) even while steady-state unit margin stays positive at ${formatUsdCompact(schedule.fullScaleMonthly.netContributionUsd)}/mo.`
+      : `Three-year NPV drops to ${npvText} (${finance.gate}) under current pilot drags.`;
+  }
+
+  const narrowLabelById = {
+    completion: 'Clinic completion',
+    pullThrough: '30-day pull-through',
+    reimbursementMix: 'Value-based mix',
+    clinicianTime: 'Clinician review'
+  };
+
+  const waterfallRows = [
+    {
+      id: 'plan',
+      label: 'Pilot plan',
+      narrowLabel: 'Pilot plan',
+      sublabel: `${footprint.fullScaleClinics}-clinic baseline`,
+      narrowSublabel: `${footprint.fullScaleClinics}-clinic plan`,
+      start: 0,
+      end: bridge.planMonthlyNetUsd,
+      delta: bridge.planMonthlyNetUsd,
+      kind: 'anchor',
+      display: `${formatUsdCompact(bridge.planMonthlyNetUsd)}/mo`
+    },
+    ...bridge.steps.map((st) => ({
+      id: st.id,
+      label: st.label,
+      narrowLabel: narrowLabelById[st.id] || st.label,
+      sublabel: `${st.actualDisplay} vs ${st.planDisplay} plan`,
+      narrowSublabel: `${st.actualDisplay.replace(' min', '')} vs ${st.planDisplay}`,
+      start: st.runningTotalUsd - st.deltaUsd,
+      end: st.runningTotalUsd,
+      delta: st.deltaUsd,
+      kind: st.deltaUsd >= 0 ? 'pos' : 'neg',
+      display: formatUsdCompact(st.deltaUsd)
+    })),
+    {
+      id: 'actual',
+      label: 'Simulated run rate',
+      narrowLabel: 'Simulated rate',
+      sublabel: 'Monthly net before capex',
+      narrowSublabel: 'Monthly net',
+      start: 0,
+      end: bridge.actualMonthlyNetUsd,
+      delta: bridge.actualMonthlyNetUsd,
+      kind: bridge.actualMonthlyNetUsd >= 0 ? 'anchor' : 'neg',
+      display: `${formatUsdCompact(bridge.actualMonthlyNetUsd)}/mo`
+    }
+  ];
+
+  const paybackSummary =
+    schedule.paybackMonths === null
+      ? 'No payback in 36 mo'
+      : `${schedule.paybackMonths.toFixed(1)} mo payback`;
+
+  return {
+    headlineHtml,
+    headlinePlain,
+    standfirstLead,
+    standfirstVerdict,
+    waterfallRows,
+    replayAgreementPct: governance.replay.meanAgreementPct.toFixed(1),
+    paybackSummary,
+    npvText
+  };
+}
+
+let appState = {
+  ...createInitialState('month6-actuals'),
+  activeLens: 'overview',
+  raidFilter: 'All'
+};
+
+function isNarrowViewport() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(max-width: 640px)').matches;
+}
+
+export function computeWaterfallTicks(domainMin, domainMax, xFn, minPixelGap = 48) {
+  const kept = [0];
+  const candidates = [];
+  if (domainMax > 0) candidates.push(domainMax);
+  if (domainMin < 0) candidates.push(domainMin);
+
+  for (const cand of candidates) {
+    const cx = xFn(cand);
+    const tooClose = kept.some((k) => Math.abs(xFn(k) - cx) < minPixelGap);
+    if (!tooClose) kept.push(cand);
+  }
+  return kept.sort((a, b) => a - b);
+}
+
+export function renderWaterfallSvg(rows, narrow) {
+  const values = [0, ...rows.flatMap((r) => [r.start, r.end])];
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const span = Math.max(100_000, rawMax - rawMin);
+  const domainMin = rawMin < 0 ? rawMin - span * 0.04 : 0;
+  const domainMax = rawMax > 0 ? rawMax + span * 0.04 : 0;
+  const domainSpan = Math.max(1, domainMax - domainMin);
+
+  if (narrow) {
+    const W = 358;
+    const labelEnd = 114;
+    const plotLeft = 178;
+    const plotRight = 296;
+    const plotWidth = plotRight - plotLeft;
+    const x = (v) => plotLeft + ((v - domainMin) / domainSpan) * plotWidth;
+    const T = 24;
+    const rowH = 52;
+    const H = T + rows.length * rowH + 6;
+
+    const gridTicks = computeWaterfallTicks(domainMin, domainMax, x, 48);
+
+    const barsHtml = rows
+      .map((row, idx) => {
+        const y = T + idx * rowH;
+        const barY = y + 14;
+        const barH = 20;
+        const x1 = x(Math.min(row.start, row.end));
+        const x2 = x(Math.max(row.start, row.end));
+        const barW = Math.max(4, x2 - x1);
+        const cls = row.kind === 'anchor' ? 'wf-bar-anchor' : row.kind === 'pos' ? 'wf-bar-pos' : 'wf-bar-neg';
+        const valCls = row.kind === 'anchor' ? 'is-anchor' : row.kind === 'pos' ? 'is-pos' : 'is-neg';
+        const zeroX = x(0);
+        const placeLeft = row.delta < 0;
+        const textVal = placeLeft && row.id === 'actual' ? formatUsdCompact(row.end) : row.display;
+        const estWidth = textVal.length * 6.8 + 4;
+        const crossesZeroFromRight = placeLeft && x1 >= zeroX && x1 - estWidth - 8 < zeroX;
+
+        let textX = placeLeft ? x1 - 6 : x2 + 6;
+        let anchor = placeLeft ? 'end' : 'start';
+        let insideClass = '';
+
+        if (crossesZeroFromRight) {
+          if (x2 + estWidth + 8 <= W) {
+            textX = x2 + 6;
+            anchor = 'start';
+          } else if (barW >= estWidth + 12) {
+            textX = x1 + 8;
+            anchor = 'start';
+            insideClass = 'is-inside';
+          }
+        }
+
+        let connector = '';
+        if (idx < rows.length - 1) {
+          const cx = x(row.end);
+          connector = `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${barY + barH}" y2="${y + rowH + 14}" class="wf-connector" />`;
+        }
+
+        const narrowLabel = row.narrowLabel || row.label;
+        const narrowSub = row.narrowSublabel || row.sublabel;
+
+        return `
+          <g>
+            ${idx > 0 ? `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="wf-row-rule" />` : ''}
+            <text x="0" y="${y + 20}" class="wf-label wf-label-sm">${escapeHtml(narrowLabel)}</text>
+            <text x="0" y="${y + 35}" class="wf-sublabel wf-sublabel-sm">${escapeHtml(narrowSub)}</text>
+            ${connector}
+            <rect x="${x1.toFixed(1)}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" class="${cls}" />
+            <text x="${textX.toFixed(1)}" y="${barY + 14}" text-anchor="${anchor}" class="wf-val wf-val-sm ${valCls} ${insideClass}">${escapeHtml(textVal)}</text>
+          </g>
+        `;
+      })
+      .join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="waterfall-svg" role="img" aria-label="Monthly run-rate variance bridge from pilot plan to simulated run rate" data-label-end="${labelEnd}">
+        ${gridTicks
+          .map((t) => {
+            const tx = x(t);
+            const label = t === 0 ? '$0' : formatUsdCompact(t);
+            return `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 4}" y2="${H}" class="${t === 0 ? 'wf-zero' : 'wf-grid'}" />
+                    <text x="${tx.toFixed(1)}" y="14" text-anchor="middle" class="wf-tick">${escapeHtml(label)}</text>`;
+          })
+          .join('')}
+        ${barsHtml}
+      </svg>
+    `;
+  }
+
+  const W = 680;
+  const labelEnd = 226;
+  const plotLeft = 298;
+  const plotRight = 604;
+  const plotWidth = plotRight - plotLeft;
+  const x = (v) => plotLeft + ((v - domainMin) / domainSpan) * plotWidth;
+  const T = 26;
+  const rowH = 54;
+  const H = T + rows.length * rowH + 8;
+
+  const ticks = computeWaterfallTicks(domainMin, domainMax, x, 56);
+
+  const barsHtml = rows
+    .map((row, idx) => {
+      const y = T + idx * rowH;
+      const barY = y + 14;
+      const barH = 22;
+      const x1 = x(Math.min(row.start, row.end));
+      const x2 = x(Math.max(row.start, row.end));
+      const barW = Math.max(4, x2 - x1);
+      const cls = row.kind === 'anchor' ? 'wf-bar-anchor' : row.kind === 'pos' ? 'wf-bar-pos' : 'wf-bar-neg';
+      const valCls = row.kind === 'anchor' ? 'is-anchor' : row.kind === 'pos' ? 'is-pos' : 'is-neg';
+      const placeLeft = row.delta < 0;
+      const textX = placeLeft ? x1 - 8 : x2 + 8;
+      const anchor = placeLeft ? 'end' : 'start';
+
+      let connector = '';
+      if (idx < rows.length - 1) {
+        const cx = x(row.end);
+        connector = `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${barY + barH}" y2="${y + rowH + 14}" class="wf-connector" />`;
+      }
+
+      return `
+        <g>
+          ${idx > 0 ? `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="wf-row-rule" />` : ''}
+          <text x="0" y="${y + 21}" class="wf-label">${escapeHtml(row.label)}</text>
+          <text x="0" y="${y + 38}" class="wf-sublabel">${escapeHtml(row.sublabel)}</text>
+          ${connector}
+          <rect x="${x1.toFixed(1)}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" class="${cls}" />
+          <text x="${textX.toFixed(1)}" y="${barY + 15}" text-anchor="${anchor}" class="wf-val ${valCls}">${escapeHtml(row.display)}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="waterfall-svg" role="img" aria-label="Monthly run-rate variance bridge from pilot plan to simulated run rate" data-label-end="${labelEnd}">
+      ${ticks
+        .map((t) => {
+          const tx = x(t);
+          const label = t === 0 ? '$0' : formatUsdCompact(t);
+          return `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 4}" y2="${H}" class="${t === 0 ? 'wf-zero' : 'wf-grid'}" />
+                  <text x="${tx.toFixed(1)}" y="15" text-anchor="middle" class="wf-tick">${escapeHtml(label)}</text>`;
+        })
+        .join('')}
+      ${barsHtml}
+    </svg>
+  `;
+}
+
+function renderOverviewView(model, viewRootEl) {
+  const { finance, backlog, governance, footprint } = model;
+  const ov = buildOverviewModel(model);
+  const narrow = isNarrowViewport();
+  const waterfallSvg = renderWaterfallSvg(ov.waterfallRows, narrow);
+
+  viewRootEl.innerHTML = `
+    <section class="overview-open" aria-label="Executive pilot-to-scale finding">
+      <div class="overview-copy">
+        <p class="overview-kicker">${escapeHtml(footprint.systemName)} <span>· ${footprint.fullScaleClinics} clinics, ${footprint.fullScalePharmacies} pharmacies</span></p>
+        <h1 class="overview-headline">${ov.headlineHtml}</h1>
+        <p class="overview-standfirst">${escapeHtml(ov.standfirstLead)}</p>
+        <p class="overview-standfirst-sub">${escapeHtml(ov.standfirstVerdict)}</p>
+        <div class="overview-actions">
+          <button type="button" class="cta-primary" id="btn-overview-cfo" data-goto-lens="cfo">Test operating levers</button>
+          <button type="button" class="cta-link" id="link-overview-pm" data-goto-lens="pm">Check PM dependency gate</button>
+        </div>
+      </div>
+
+      <figure class="overview-figure">
+        <figcaption class="figure-head">
+          <div>
+            <strong class="figure-title">Monthly run-rate variance bridge from pilot plan to current levers</strong>
+            <span class="figure-sub">Sequential full-scale contribution before capex (${formatUsdCompact(finance.bridge.planMonthlyNetUsd)}/mo plan to ${formatUsdCompact(finance.bridge.actualMonthlyNetUsd)}/mo simulated)</span>
+          </div>
+        </figcaption>
+        <div class="waterfall-wrap">${waterfallSvg}</div>
+        <div class="figure-footnote">
+          <span>${footprint.fullScaleClinics} clinics, ${footprint.fullScalePharmacies} pharmacies, 9.0% annual hurdle, $2.10M staged capex.</span>
+          <span>Net variance: <strong class="mono">${escapeHtml(formatUsdCompact(finance.bridge.totalVarianceUsd))}/mo</strong></span>
+        </div>
+      </figure>
+    </section>
+
+    <section class="overview-gates" aria-label="Stage-gate status across CFO, PM, and PMO">
+      <article class="gate-col">
+        <div class="gate-col-head">
+          <span class="gate-col-kicker">CFO business case</span>
+          <span class="pill ${gatePillClass(finance.gateCode)}">${escapeHtml(finance.gate)}</span>
+        </div>
+        <div class="gate-col-stat mono">${escapeHtml(ov.npvText)} NPV</div>
+        <p class="gate-col-copy">${escapeHtml(ov.paybackSummary)} against a 24.0-month cap and $1.50M hurdle across 36 months.</p>
+        <button type="button" class="gate-col-link" data-goto-lens="cfo">Open CFO business case →</button>
+      </article>
+
+      <article class="gate-col">
+        <div class="gate-col-head">
+          <span class="gate-col-kicker">PM backlog</span>
+          <span class="pill ${backlog.blockedAiCount === 0 ? 'pill-ok' : 'pill-warn'}">${backlog.readyFeedCount} of ${backlog.totalFeedCount} feeds verified</span>
+        </div>
+        <div class="gate-col-stat">${escapeHtml(backlog.topPick.id)} leads</div>
+        <p class="gate-col-copy">${escapeHtml(backlog.topPick.title)} ranks first while ${backlog.blockedAiCount} AI ${backlog.blockedAiCount === 1 ? 'wrapper stays' : 'wrappers stay'} held on provenance.</p>
+        <button type="button" class="gate-col-link" data-goto-lens="pm">Check PM dependency gate →</button>
+      </article>
+
+      <article class="gate-col">
+        <div class="gate-col-head">
+          <span class="gate-col-kicker">PMO cutover</span>
+          <span class="pill ${gatePillClass(governance.gateCode)}">${escapeHtml(governance.gate)}</span>
+        </div>
+        <div class="gate-col-stat mono">${escapeHtml(ov.replayAgreementPct)}% replay agreement</div>
+        <p class="gate-col-copy">${governance.openCriticalCount} critical RAID ${governance.openCriticalCount === 1 ? 'blocker' : 'blockers'} and ${governance.failedSafetyCount} failed safety ${governance.failedSafetyCount === 1 ? 'check' : 'checks'} across 1,840 encounters.</p>
+        <button type="button" class="gate-col-link" data-goto-lens="pmo">Inspect PMO cutover →</button>
+      </article>
+    </section>
+  `;
+
+  viewRootEl.querySelectorAll('[data-goto-lens]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.activeLens = btn.dataset.gotoLens;
+      renderAll();
+      if (typeof window !== 'undefined' && window.scrollTo) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
   });
 }
 
-function renderLensTabs(model) {
-  const { finance, backlog, governance } = model;
-
-  const pillByLens = {
-    cfo: {
-      text: finance.gate,
-      cls: gatePillClass(finance.gateCode)
-    },
-    pm: {
-      text: `${backlog.readyFeedCount} of ${backlog.totalFeedCount} feeds ready`,
-      cls:
-        backlog.readyFeedCount === backlog.totalFeedCount
-          ? 'pill-ok'
-          : backlog.readyFeedCount > 0
-            ? 'pill-warn'
-            : 'pill-err'
-    },
-    pmo: {
-      text: governance.cutoverReady ? 'Go for Wave 1' : 'Hold cutover',
-      cls: gatePillClass(governance.gateCode)
-    }
-  };
-
+function renderLensTabs(model, lensTabsEl) {
   lensTabsEl.innerHTML = LENS_DEFS.map((lens) => {
     const active = appState.activeLens === lens.id;
-    const pill = pillByLens[lens.id];
     return `
       <button
         type="button"
         role="tab"
-        class="lens-tab ${active ? 'is-active' : ''}"
+        class="mast-tab ${active ? 'is-active' : ''}"
         data-lens="${lens.id}"
         aria-selected="${active ? 'true' : 'false'}"
-      >
-        <span class="lens-tab-title">${escapeHtml(lens.title)}</span>
-        <span class="lens-tab-short">${escapeHtml(lens.shortTitle)}</span>
-        <span class="pill ${pill.cls}">${escapeHtml(pill.text)}</span>
-      </button>
+      >${escapeHtml(lens.title)}</button>
     `;
   }).join('');
 
@@ -121,11 +423,21 @@ function renderLensTabs(model) {
     btn.addEventListener('click', () => {
       appState.activeLens = btn.dataset.lens;
       renderAll();
+      if (typeof window !== 'undefined' && window.scrollTo) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
     });
   });
 }
 
-function renderDecisionBanner(model) {
+function renderDecisionBanner(model, decisionBannerEl) {
+  if (appState.activeLens === 'overview') {
+    decisionBannerEl.hidden = true;
+    decisionBannerEl.innerHTML = '';
+    return;
+  }
+
+  decisionBannerEl.hidden = false;
   const { finance, backlog, governance } = model;
 
   if (appState.activeLens === 'cfo') {
@@ -154,7 +466,7 @@ function renderDecisionBanner(model) {
         </div>
         <div class="metric-cell">
           <span class="metric-label">Payback window</span>
-          <span class="metric-value">${escapeHtml(paybackText)}</span>
+          <span class="metric-value ${finance.schedule.paybackMonths === null ? 'metric-value-text' : ''}">${escapeHtml(paybackText)}</span>
           <span class="metric-sub">Plan ${escapeHtml(planPayback)} (cap 24.0 mo)</span>
         </div>
       </div>
@@ -222,7 +534,7 @@ function renderDecisionBanner(model) {
   `;
 }
 
-function renderCfoView(model) {
+function renderCfoView(model, viewRootEl) {
   const { finance, footprint } = model;
   const { bridge, schedule, sensitivity, levers } = finance;
 
@@ -306,7 +618,6 @@ function renderCfoView(model) {
   ];
 
   const maxSwing = Math.max(1, ...sensitivity.map((s) => s.swingUsd));
-
   const unitStrip = schedule.fullScaleMonthly;
 
   viewRootEl.innerHTML = `
@@ -319,7 +630,7 @@ function renderCfoView(model) {
     </section>
 
     <div class="workspace-split stretch-pair">
-      <section class="panel" aria-label="Operating assumptions">
+      <section class="panel panel-lead" aria-label="Operating assumptions">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">Operating levers</h3>
@@ -365,7 +676,7 @@ function renderCfoView(model) {
         </div>
       </section>
 
-      <section class="panel" aria-label="Monthly variance bridge and run-rate funnel">
+      <section class="panel panel-lead" aria-label="Monthly variance bridge and run-rate funnel">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">Monthly assumptions-vs-actuals variance bridge</h3>
@@ -440,7 +751,7 @@ function renderCfoView(model) {
               return `
                 <div class="sens-row">
                   <div class="sens-top">
-                    <span><span class="sens-rank">#${s.rank}</span>${escapeHtml(s.fullLabel)}</span>
+                    <span><span class="sens-rank">Rank ${s.rank}</span>${escapeHtml(s.fullLabel)}</span>
                     <span class="sens-swing">${formatUsdCompact(s.swingUsd, false)} swing</span>
                   </div>
                   <div class="bridge-track">
@@ -578,14 +889,14 @@ function updateCfoLiveAfterSlider() {
   }
 }
 
-function renderPmView(model) {
+function renderPmView(model, viewRootEl) {
   const { backlog } = model;
   const allReady = backlog.readyFeedCount === backlog.totalFeedCount;
 
   viewRootEl.innerHTML = `
     <div class="workspace-split stretch-pair">
       <div class="column-stack">
-        <section class="panel" aria-label="Upstream EHR and data provenance readiness">
+        <section class="panel panel-lead" aria-label="Upstream EHR and data provenance readiness">
           <div class="panel-head">
             <div>
               <h3 class="panel-title">Upstream data &amp; provenance feeds</h3>
@@ -643,7 +954,7 @@ function renderPmView(model) {
         </section>
       </div>
 
-      <section class="panel" aria-label="Dependency-weighted product backlog">
+      <section class="panel panel-lead" aria-label="Dependency-weighted product backlog">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">Dependency-weighted backlog ranker</h3>
@@ -665,42 +976,43 @@ function renderPmView(model) {
                 shiftCls = 'shift-down';
               }
 
-              const depPillsHtml =
+              const depTagsHtml =
                 item.dependencyPills.length === 0
-                  ? `<span class="pill pill-ok">Native EHR · 0 blockers</span>`
+                  ? `<span class="meta-dep is-ok">Native EHR (0 blockers)</span>`
                   : item.dependencyPills
                       .map(
                         (dp) =>
-                          `<span class="pill ${dp.ready ? 'pill-ok' : 'pill-err'}">${escapeHtml(dp.label)}</span>`
+                          `<span class="meta-dep ${dp.ready ? 'is-ok' : 'is-missing'}">${escapeHtml(dp.label)}${dp.ready ? '' : ' (pending)'}</span>`
                       )
                       .join('');
 
               return `
                 <article class="backlog-row ${item.rank === 1 ? 'is-top' : ''}">
                   <div class="backlog-rank-col">
-                    <span class="rank-num">#${item.rank}</span>
+                    <span class="rank-num">Rank ${item.rank}</span>
                     <span class="rank-shift ${shiftCls}">${escapeHtml(shiftText)}</span>
                   </div>
 
                   <div class="backlog-main">
-                    <div class="backlog-title-line">
-                      <span class="backlog-id">${escapeHtml(item.id)}</span>
-                      <span class="backlog-title">${escapeHtml(item.title)}</span>
-                      <span class="pill ${item.category === 'ai_wrapper' ? 'pill-accent' : 'pill-neutral'}">${escapeHtml(item.categoryLabel)}</span>
+                    <div class="backlog-header-line">
+                      <div class="backlog-title-group">
+                        <span class="backlog-id">${escapeHtml(item.id)}</span>
+                        <span class="backlog-title">${escapeHtml(item.title)}</span>
+                        <span class="meta-tag ${item.category === 'ai_wrapper' ? 'is-ai' : ''}">${escapeHtml(item.categoryLabel)}</span>
+                      </div>
+                      <div class="backlog-status-group">
+                        <span class="pill ${gatePillClass(item.statusCode)}">${escapeHtml(item.status)}</span>
+                        <span class="score-line">
+                          <span>${item.weightedScore.toFixed(1)} pts</span>
+                          <span class="score-naive">(naive ${item.naiveScore.toFixed(1)})</span>
+                        </span>
+                      </div>
                     </div>
                     <p class="backlog-rationale">${escapeHtml(item.rationale)}</p>
-                  </div>
-
-                  <div class="backlog-deps" aria-label="Required upstream feeds">
-                    ${depPillsHtml}
-                  </div>
-
-                  <div class="backlog-score-col">
-                    <span class="pill ${gatePillClass(item.statusCode)}">${escapeHtml(item.status)}</span>
-                    <span class="score-line">
-                      <span>${item.weightedScore.toFixed(1)} pts</span>
-                      <span class="score-naive">(naive ${item.naiveScore.toFixed(1)})</span>
-                    </span>
+                    <div class="backlog-deps-line" aria-label="Required upstream feeds">
+                      <span class="backlog-deps-label">Feeds:</span>
+                      ${depTagsHtml}
+                    </div>
                   </div>
                 </article>
               `;
@@ -796,7 +1108,7 @@ function renderPmView(model) {
       <summary>How dependency-weighted backlog scoring penalizes fragile AI wrappers</summary>
       <div class="method-body">
         <p>
-          Naive roadmap scoring divides Base Impact by Effort Weeks, placing generative summaries (#1, 26.6 pts) and PA drafters (#2, 21.3 pts) ahead of data plumbing. Dependency-weighted scoring multiplies naive ROI by feed readiness confidence and subtracts rework drag when required provenance feeds are missing.
+          Naive roadmap scoring divides Base Impact by Effort Weeks, placing generative summaries (Rank 1, 26.6 pts) and PA drafters (Rank 2, 21.3 pts) ahead of data plumbing. Dependency-weighted scoring multiplies naive ROI by feed readiness confidence and subtracts rework drag when required provenance feeds are missing.
         </p>
         <p>
           Deterministic workflow tools degrade predictably when an interface is pending, whereas generative clinical wrappers suffer quadratic readiness decay plus up to 6.5 points of verification rework penalty until HL7 lab recency and clinician audit telemetry are verified.
@@ -832,7 +1144,7 @@ function renderPmView(model) {
   });
 }
 
-function renderPmoView(model) {
+function renderPmoView(model, viewRootEl) {
   const { governance } = model;
   const filterTypes = ['All', 'Risk', 'Assumption', 'Issue', 'Decision'];
 
@@ -885,7 +1197,7 @@ function renderPmoView(model) {
     </section>
 
     <div class="workspace-split-pmo stretch-pair">
-      <section class="panel" aria-label="Interactive RAID governance log">
+      <section class="panel panel-lead" aria-label="Interactive RAID governance log">
         <div class="panel-head">
           <div>
             <h3 class="panel-title">RAID governance log</h3>
@@ -941,11 +1253,16 @@ function renderPmoView(model) {
               return `
                 <article class="raid-card ${row.isCriticalOpen ? 'is-critical-open' : ''}">
                   <div class="raid-top">
-                    <div class="raid-badges">
-                      <span class="mono">${escapeHtml(row.id)}</span>
-                      <span class="pill pill-neutral">${escapeHtml(row.type)}</span>
-                      <span class="pill ${sevCls}">${escapeHtml(sevLabel)} · ${escapeHtml(statusLabel)}</span>
+                    <div class="raid-id-group">
+                      <span class="mono raid-id">${escapeHtml(row.id)}</span>
+                      <span class="meta-tag">${escapeHtml(row.type)}</span>
                     </div>
+                    <span class="pill ${sevCls}">${escapeHtml(sevLabel)} · ${escapeHtml(statusLabel)}</span>
+                  </div>
+                  <div class="raid-title">${escapeHtml(row.title)}</div>
+                  <p class="raid-copy">Mitigation: ${escapeHtml(row.mitigation)}</p>
+                  <div class="raid-foot">
+                    <span class="raid-meta">Owner: ${escapeHtml(row.owner)} · Gate window: ${escapeHtml(row.dueWindow)}</span>
                     ${
                       canToggle
                         ? `<button type="button" class="btn-inline" data-raid-toggle="${escapeHtml(row.id)}">
@@ -953,12 +1270,6 @@ function renderPmoView(model) {
                           </button>`
                         : ''
                     }
-                  </div>
-                  <div class="raid-title">${escapeHtml(row.title)}</div>
-                  <p class="raid-copy">Mitigation: ${escapeHtml(row.mitigation)}</p>
-                  <div class="raid-foot">
-                    <span>Owner: ${escapeHtml(row.owner)}</span>
-                    <span>Gate window: ${escapeHtml(row.dueWindow)}</span>
                   </div>
                 </article>
               `;
@@ -968,7 +1279,7 @@ function renderPmoView(model) {
       </section>
 
       <div class="column-stack">
-        <section class="panel" aria-label="8-week shadow replay and clinical safety cutover checks">
+        <section class="panel panel-lead" aria-label="8-week shadow replay and clinical safety cutover checks">
           <div class="panel-head">
             <div>
               <h3 class="panel-title">8-week shadow replay &amp; cutover checks</h3>
@@ -1016,12 +1327,14 @@ function renderPmoView(model) {
 
                 return `
                   <div class="safety-row">
-                    <div class="safety-info">
-                      <span class="safety-name">${escapeHtml(chk.label)}</span>
-                      <span class="safety-meta">Measured: ${escapeHtml(chk.measured)} · Gate rule: ${escapeHtml(chk.threshold)}</span>
+                    <div class="safety-top">
+                      <div class="safety-info">
+                        <span class="safety-name">${escapeHtml(chk.label)}</span>
+                        <span class="safety-meta">Measured: ${escapeHtml(chk.measured)} · Gate rule: ${escapeHtml(chk.threshold)}</span>
+                      </div>
+                      <span class="pill ${chk.passed ? 'pill-ok' : 'pill-err'}">${chk.passed ? 'Pass' : 'Hold'}</span>
                     </div>
-                    <span class="pill ${chk.passed ? 'pill-ok' : 'pill-err'}">${chk.passed ? 'Pass' : 'Hold'}</span>
-                    ${actionBtn}
+                    ${actionBtn ? `<div class="safety-foot">${actionBtn}</div>` : ''}
                   </div>
                 `;
               })
@@ -1151,6 +1464,12 @@ function renderPmoView(model) {
 }
 
 function renderAll() {
+  const scenarioSelect = document.getElementById('scenario-select');
+  const lensTabsEl = document.getElementById('lens-tabs');
+  const decisionBannerEl = document.getElementById('decision-banner');
+  const viewRootEl = document.getElementById('view-root');
+  if (!scenarioSelect || !lensTabsEl || !decisionBannerEl || !viewRootEl) return;
+
   scenarioSelect.value = appState.presetId;
   const model = evaluateDeskState({
     ...appState,
@@ -1160,13 +1479,48 @@ function renderAll() {
     replaySafety: appState.replaySafety
   });
 
-  renderLensTabs(model);
-  renderDecisionBanner(model);
+  renderLensTabs(model, lensTabsEl);
+  renderDecisionBanner(model, decisionBannerEl);
 
-  if (appState.activeLens === 'cfo') renderCfoView(model);
-  else if (appState.activeLens === 'pm') renderPmView(model);
-  else renderPmoView(model);
+  if (appState.activeLens === 'overview') renderOverviewView(model, viewRootEl);
+  else if (appState.activeLens === 'cfo') renderCfoView(model, viewRootEl);
+  else if (appState.activeLens === 'pm') renderPmView(model, viewRootEl);
+  else renderPmoView(model, viewRootEl);
 }
 
-initScenarioPicker();
-renderAll();
+function initApp() {
+  const scenarioSelect = document.getElementById('scenario-select');
+  if (!scenarioSelect) return;
+
+  scenarioSelect.innerHTML = SCENARIO_PRESETS.map(
+    (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.shortLabel)}</option>`
+  ).join('');
+
+  scenarioSelect.addEventListener('change', (e) => {
+    const nextPreset = createInitialState(e.target.value);
+    appState = {
+      ...appState,
+      ...nextPreset
+    };
+    renderAll();
+  });
+
+  document.getElementById('brand-home')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    appState.activeLens = 'overview';
+    renderAll();
+  });
+
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mq = window.matchMedia('(max-width: 640px)');
+    mq.addEventListener?.('change', () => {
+      if (appState.activeLens === 'overview') renderAll();
+    });
+  }
+
+  renderAll();
+}
+
+if (typeof document !== 'undefined') {
+  initApp();
+}
