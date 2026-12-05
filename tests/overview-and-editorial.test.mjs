@@ -29,6 +29,9 @@ describe('Executive Scale-Gate Ledger UI and clarity invariants', () => {
     const css = readFileSync(join(rootDir, 'styles.css'), 'utf8');
 
     assert.match(html, /<meta\s+name="theme-color"\s+content="#fbfbfa"\s*>/i);
+    assert.match(html, /<link\s+rel="canonical"\s+href="https:\/\/kvmadden\.com\/scale\/"\s*>/i);
+    assert.match(html, /location\.hostname\.endsWith\('github\.io'\)/);
+    assert.match(html, /location\.replace\('https:\/\/kvmadden\.com\/scale\/'/);
     assert.match(html, /Fraunces/);
     assert.match(html, /Plus\+Jakarta\+Sans/);
     assert.match(html, /IBM\+Plex\+Mono/);

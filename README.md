@@ -2,11 +2,11 @@
 
 *First-90-day refill continuity, payer scale gates, and starter pricing math.*
 
-Live demo: [kvmadden.github.io/pilot-to-scale-desk](https://kvmadden.github.io/pilot-to-scale-desk/)
+Live demo: [kvmadden.com/scale](https://kvmadden.com/scale/)
 
-- **Lens 1 · Store Day-18 Continuity:** [kvmadden.github.io/pilot-to-scale-desk/#continuity](https://kvmadden.github.io/pilot-to-scale-desk/#continuity)
-- **Lens 2 · Payer Scale Gate:** [kvmadden.github.io/pilot-to-scale-desk/#scale-gate](https://kvmadden.github.io/pilot-to-scale-desk/#scale-gate)
-- **Lens 3 · Starter Pricing Math:** [kvmadden.github.io/pilot-to-scale-desk/#pricing](https://kvmadden.github.io/pilot-to-scale-desk/#pricing)
+- **Lens 1 · Store Day-18 Continuity:** [kvmadden.com/scale/#continuity](https://kvmadden.com/scale/#continuity)
+- **Lens 2 · Payer Scale Gate:** [kvmadden.com/scale/#scale-gate](https://kvmadden.com/scale/#scale-gate)
+- **Lens 3 · Starter Pricing Math:** [kvmadden.com/scale/#pricing](https://kvmadden.com/scale/#pricing)
 
 GLP-1 therapy breaks across three connected boundaries: the retail store counter on Day 28, the enterprise payer scale gate from 10 pilot stores to a national network, and the manufacturer self-pay starter step-up from `$349` to `$499`. **GLP-1 Desk** unites all three lenses in one deterministic workbench grounded in published persistence and pricing studies:
 
