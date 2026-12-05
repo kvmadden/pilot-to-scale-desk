@@ -1,9 +1,8 @@
-// Interactive browser ledger for Pilot-to-Scale Desk.
-// Organizes the executive pitch around Dave's 4-question framework:
-// 1. Pitch & Scale Gate (Today's naive manual scale vs gated Day-18 scale + live simulator)
-// 2. Published Evidence (Samuels 2025, BHI May 2024, Gasoyan 2026, PHTI Dec 2025, Prime Apr 2026, EnReachRx, CNBC/Marsh)
-// 3. Week-1 Data Ask (Likely already has / Could find / Would have to pull)
-// 4. PM & Cutover Workbench (Dependency-weighted AI vs workflow ranker, RAID, RACI, 8-wk replay, 3-yr wave DCF)
+// Interactive browser ledger for GLP-1 Desk (unified 3-lens suite).
+// Unites:
+// - Lens 1: Store Day-18 Continuity (28-day non-claim continuity queue & FDA DailyMed rules)
+// - Lens 2: Payer Scale Gate (Path A HOLD vs Path B GO simulator, Published Evidence, Week-1 Data Ask, PM & Cutover Workbench)
+// - Lens 3: Starter Pricing Math ($349 two-fill intro -> $499 usual price fourth-fill break-even model)
 
 import {
   PUBLISHED_EVIDENCE_STUDIES,
@@ -12,10 +11,39 @@ import {
   WEEK1_DATA_BUCKETS,
   SCENARIO_PRESETS,
   LEVER_SPECS,
+  CONTINUITY_FILTER_TABS,
+  PRICING_ASSUMPTIONS,
+  PRICING_OFFERS,
+  PRICING_SCENARIOS,
+  PRICING_SLIDER_SPECS,
   createInitialState,
   getScaleGatePathById,
   evaluateDeskState
 } from '../engine/index.js';
+
+export const SUITE_LENSES = [
+  {
+    id: 'continuity',
+    num: 'Lens 1',
+    title: '1 · Store Day-18',
+    fullTitle: 'Lens 1 · Store Day-18 Continuity',
+    sub: '28-day non-claim queue'
+  },
+  {
+    id: 'scale-gate',
+    num: 'Lens 2',
+    title: '2 · Payer Scale Gate',
+    fullTitle: 'Lens 2 · Payer Scale Gate',
+    sub: 'Path A HOLD vs Path B GO'
+  },
+  {
+    id: 'pricing',
+    num: 'Lens 3',
+    title: '3 · Starter Pricing',
+    fullTitle: 'Lens 3 · Starter Pricing Math',
+    sub: '$349 → $499 4th-fill math'
+  }
+];
 
 export const LENS_DEFS = [
   { id: 'pitch', title: '1 · Pitch & Scale Gate' },
@@ -69,19 +97,78 @@ export function buildPitchSummary(model) {
   };
 }
 
-function readInitialLensFromHash() {
-  if (typeof window === 'undefined' || !window.location.hash) return 'pitch';
-  const raw = window.location.hash.replace(/^#/, '').trim();
-  if (LENS_DEFS.some((l) => l.id === raw)) return raw;
-  return 'pitch';
+function parseHashRoute() {
+  if (typeof window === 'undefined' || !window.location.hash) {
+    return { suiteLens: 'continuity', subLens: 'pitch' };
+  }
+  const raw = window.location.hash.replace(/^#/, '').trim().toLowerCase();
+  if (raw === 'continuity' || raw === 'store' || raw === 'day18') {
+    return { suiteLens: 'continuity', subLens: 'pitch' };
+  }
+  if (raw === 'pricing' || raw === 'brand-pricing' || raw === 'fourth-fill') {
+    return { suiteLens: 'pricing', subLens: 'pitch' };
+  }
+  if (raw === 'scale-gate' || raw === 'payer' || raw === 'scale') {
+    return { suiteLens: 'scale-gate', subLens: 'pitch' };
+  }
+  if (LENS_DEFS.some((l) => l.id === raw)) {
+    return { suiteLens: 'scale-gate', subLens: raw };
+  }
+  return { suiteLens: 'continuity', subLens: 'pitch' };
 }
+
+const initialRoute = parseHashRoute();
 
 let appState = {
   ...createInitialState('month6-actuals'),
-  activeLens: readInitialLensFromHash(),
+  activeSuiteLens: initialRoute.suiteLens,
+  activeLens: initialRoute.subLens,
   workbenchSubTab: 'pm',
   raidFilter: 'All'
 };
+
+function renderSuiteLensTabs(suiteTabsEl, submastEl) {
+  if (suiteTabsEl) {
+    suiteTabsEl.innerHTML = SUITE_LENSES.map((sl) => {
+      const active = appState.activeSuiteLens === sl.id;
+      return `
+        <button
+          type="button"
+          role="tab"
+          class="suite-tab ${active ? 'is-active' : ''}"
+          data-suite-lens="${sl.id}"
+          aria-selected="${active ? 'true' : 'false'}"
+        >
+          <span class="suite-tab-title">${escapeHtml(sl.title)}</span>
+          <span class="suite-tab-sub">${escapeHtml(sl.sub)}</span>
+        </button>
+      `;
+    }).join('');
+
+    suiteTabsEl.querySelectorAll('[data-suite-lens]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchSuiteLens(btn.dataset.suiteLens);
+      });
+    });
+  }
+
+  if (submastEl) {
+    submastEl.hidden = appState.activeSuiteLens !== 'scale-gate';
+  }
+}
+
+function switchSuiteLens(suiteLensId) {
+  if (!SUITE_LENSES.some((l) => l.id === suiteLensId)) return;
+  appState.activeSuiteLens = suiteLensId;
+  const hashTarget = suiteLensId === 'scale-gate' ? appState.activeLens || 'scale-gate' : suiteLensId;
+  if (typeof window !== 'undefined' && window.history?.replaceState) {
+    window.history.replaceState(null, '', `#${hashTarget}`);
+  }
+  renderAll();
+  if (typeof window !== 'undefined' && window.scrollTo) {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+}
 
 function renderLensTabs(lensTabsEl) {
   lensTabsEl.innerHTML = LENS_DEFS.map((lens) => {
@@ -106,6 +193,7 @@ function renderLensTabs(lensTabsEl) {
 
 function switchLens(lensId) {
   if (!LENS_DEFS.some((l) => l.id === lensId)) return;
+  appState.activeSuiteLens = 'scale-gate';
   appState.activeLens = lensId;
   if (typeof window !== 'undefined' && window.history?.replaceState) {
     window.history.replaceState(null, '', `#${lensId}`);
@@ -120,6 +208,11 @@ function bindGotoLensButtons(rootEl) {
   rootEl.querySelectorAll('[data-goto-lens]').forEach((btn) => {
     btn.addEventListener('click', () => {
       switchLens(btn.dataset.gotoLens);
+    });
+  });
+  rootEl.querySelectorAll('[data-goto-suite]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchSuiteLens(btn.dataset.gotoSuite);
     });
   });
 }
@@ -528,7 +621,7 @@ function renderDataAskView(model, viewRootEl) {
     <section class="section-intro">
       <div class="pitch-hero-top">
         <span class="pill pill-accent">Q4 · Week-1 Internal Data Ask</span>
-        <span class="hero-context">Dave's 3-bucket scoping framework before engineering commitment</span>
+        <span class="hero-context">3-bucket scoping framework before engineering commitment</span>
       </div>
       <h1 class="section-headline">Exact internal data ask across SQL logs, contracts, and store time-motion</h1>
       <p class="pitch-lead">
@@ -1329,15 +1422,604 @@ function renderWorkbenchView(model, viewRootEl) {
   });
 }
 
+function formatSignedExactUsd(usd) {
+  const rounded = Math.round(usd);
+  const sign = rounded < 0 ? '-' : '+';
+  return `${sign}$${Math.abs(rounded).toLocaleString('en-US')}`;
+}
+
+function renderContinuityView(model, viewRootEl) {
+  const { continuity } = model;
+  const { activeCase, labelInfo, filteredCases, mode } = continuity;
+  const isToday = mode === 'today';
+  const activeSteps = isToday ? activeCase.steps.today : activeCase.steps.scan;
+
+  const filterBtnsHtml = CONTINUITY_FILTER_TABS.map((tab) => {
+    const active = continuity.filterCategory === tab.id;
+    return `
+      <button
+        type="button"
+        class="filter-chip ${active ? 'is-active' : ''}"
+        data-cont-filter="${escapeHtml(tab.id)}"
+        aria-pressed="${active ? 'true' : 'false'}"
+      >${escapeHtml(tab.label)}</button>
+    `;
+  }).join('');
+
+  const queueCardsHtml = filteredCases
+    .map((item) => {
+      const selected = item.id === activeCase.id;
+      const badgeCls = item.urgencyTone === 'stop' ? 'pill-err' : 'pill-warn';
+      return `
+        <button
+          type="button"
+          class="cont-queue-card ${selected ? 'is-selected' : ''}"
+          data-cont-case="${escapeHtml(item.id)}"
+          aria-pressed="${selected ? 'true' : 'false'}"
+        >
+          <div class="cont-queue-top">
+            <span class="cont-queue-patient">${escapeHtml(item.patient)}</span>
+            <span class="pill ${badgeCls}">${escapeHtml(item.blockerBadge)}</span>
+          </div>
+          <div class="cont-queue-regimen mono">${escapeHtml(item.regimen)}</div>
+          <p class="cont-queue-sum">${escapeHtml(item.summary)}</p>
+        </button>
+      `;
+    })
+    .join('');
+
+  const clocksHtml = activeCase.clocks
+    .map((c) => {
+      const val = isToday ? c.todayVal : c.scanVal;
+      const pillCls = isToday
+        ? c.status === 'flag'
+          ? 'pill-err'
+          : 'pill-neutral'
+        : c.status === 'flag'
+          ? 'pill-ok'
+          : 'pill-neutral';
+      const statusTag = isToday
+        ? c.status === 'flag'
+          ? 'Blind spot'
+          : 'Routine'
+        : c.status === 'flag'
+          ? 'Caught Day 18'
+          : 'Clear';
+      return `
+        <div class="cont-clock-card ${c.status === 'flag' ? 'is-flagged' : ''}">
+          <div class="cont-clock-top">
+            <span class="cont-clock-name mono">${escapeHtml(c.name)}</span>
+            <span class="pill ${pillCls}">${statusTag}</span>
+          </div>
+          <p class="cont-clock-val">${escapeHtml(val)}</p>
+        </div>
+      `;
+    })
+    .join('');
+
+  const stepFlowHtml = activeSteps
+    .map((st, idx) => {
+      const arrow =
+        idx < activeSteps.length - 1
+          ? `<div class="flow-arrow flow-arrow-h" aria-hidden="true">→</div><div class="flow-arrow flow-arrow-v" aria-hidden="true">↓</div>`
+          : '';
+      return `
+        <div class="flow-step">
+          <div class="flow-step-top">
+            <span class="flow-step-code mono">${escapeHtml(st.day)}</span>
+          </div>
+          <div class="flow-step-name">${escapeHtml(st.title)}</div>
+          <div class="flow-step-detail">${escapeHtml(st.detail)}</div>
+        </div>
+        ${arrow}
+      `;
+    })
+    .join('');
+
+  viewRootEl.innerHTML = `
+    <section class="pitch-hero" aria-label="Lens 1 Store Day-18 Continuity">
+      <div class="pitch-hero-top">
+        <span class="pill pill-accent">Lens 1 · Store Day-18 Continuity</span>
+        <span class="hero-context">28-day non-claim continuity queue · Zero premature D.0 claims</span>
+      </div>
+
+      <h1 class="pitch-headline">Catch titration, PA, voucher, stockout, and GI breaks 10 days before Day-28 runout</h1>
+
+      <div class="anchor-strip" aria-label="Published store continuity constraints">
+        <div class="anchor-card">
+          <span class="anchor-stat mono">&gt;30% stop by Wk 4</span>
+          <span class="anchor-copy">in commercial claims (<em>BHI 2024</em>), and <strong>50% stop by Month 12</strong> even at $0 copay (<em>Samuels 2025</em>).</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat mono">47.6% cost · 11.8% OOS</span>
+          <span class="anchor-copy">drive real-world GLP-1 stops alongside <strong>14.6% GI effects</strong> (<em>Gasoyan, Obesity 2026</em>).</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat mono">Day 18 · 0 D.0 claims</span>
+          <span class="anchor-copy">checks PA scope, COB voucher balance, RTPB copay, fridge stock, and GI status without Reject 79.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ledger-centerpiece" aria-label="Interactive Day-18 Continuity Workbench">
+      <div class="centerpiece-head cont-head-row">
+        <div>
+          <span class="section-kicker">Synthetic Store Queue · Day 18 of 28-Day Pack</span>
+          <h2 class="centerpiece-title">Select a patient blocker and compare Day-18 scan against today's Day-28 queue</h2>
+        </div>
+        <div class="mode-switch-group" role="group" aria-label="Queue operating mode">
+          <button
+            type="button"
+            class="mode-switch-btn ${!isToday ? 'is-active' : ''}"
+            data-cont-mode="scan"
+            aria-pressed="${!isToday ? 'true' : 'false'}"
+          >Day-18 Non-Claim Scan</button>
+          <button
+            type="button"
+            class="mode-switch-btn ${isToday ? 'is-active' : ''}"
+            data-cont-mode="today"
+            aria-pressed="${isToday ? 'true' : 'false'}"
+          >Today (Wait for Day 28)</button>
+        </div>
+      </div>
+
+      <div class="filter-chip-row" role="group" aria-label="Filter continuity blockers">
+        ${filterBtnsHtml}
+      </div>
+
+      <div class="cont-split">
+        <div class="cont-queue-col" aria-label="Day-18 patient queue">
+          ${queueCardsHtml}
+        </div>
+
+        <div class="cont-detail-col" aria-live="polite">
+          <div class="cont-patient-banner">
+            <div>
+              <div class="cont-patient-meta mono">${escapeHtml(activeCase.ageSex)} · ${escapeHtml(activeCase.cycleDay)}</div>
+              <h3 class="cont-patient-name">${escapeHtml(activeCase.patient)}</h3>
+              <div class="cont-patient-sub">${escapeHtml(activeCase.regimen)} · ${escapeHtml(activeCase.prescriber)}</div>
+            </div>
+            <span class="pill ${isToday ? 'pill-err' : 'pill-ok'}">
+              ${isToday ? 'Day-28 Counter Scramble' : `${continuity.flaggedClockCount} Clocks Resolved Day 18`}
+            </span>
+          </div>
+
+          <div class="cont-clocks-grid">
+            ${clocksHtml}
+          </div>
+
+          <div class="workflow-strip-box">
+            <div class="workflow-strip-head">
+              <span class="workflow-strip-title">${isToday ? 'Legacy 30-day queue timeline (breaks at Day 28)' : 'Day-18 silent scan timeline (1 clinic bundle)'}</span>
+              <span class="workflow-strip-note mono">${escapeHtml(activeCase.fillNumber)}</span>
+            </div>
+            <div class="flow-strip-4">${stepFlowHtml}</div>
+          </div>
+
+          <div class="cont-outcome-box ${isToday ? 'is-today-warn' : 'is-scan-ok'}">
+            <strong>${isToday ? 'Outcome under legacy Day-28 queue:' : 'Outcome with Day-18 non-claim scan:'}</strong>
+            <p>${escapeHtml(isToday ? activeCase.todayOutcome : activeCase.scanOutcome)}</p>
+          </div>
+
+          <div class="cont-bundle-grid">
+            <div class="cont-bundle-card">
+              <span class="section-kicker">1-Touch Prescriber Packet Preview</span>
+              <p class="cont-bundle-copy">${escapeHtml(activeCase.clinicBundle)}</p>
+            </div>
+            <div class="cont-bundle-card">
+              <span class="section-kicker">FDA DailyMed Guardrail · ${escapeHtml(labelInfo.brand)} (${escapeHtml(labelInfo.ingredient)})</span>
+              <p class="cont-bundle-copy"><strong>Steps (mg):</strong> ${escapeHtml(labelInfo.stepsMg.join(' → '))} (${labelInfo.weeksPerStep} wks each)</p>
+              <p class="cont-bundle-copy">${escapeHtml(labelInfo.missedDoseRule)}</p>
+              <p class="cont-bundle-copy">${escapeHtml(labelInfo.giEscalationRule)}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="provenance-footer">
+        <p class="provenance-line">
+          <strong>Clinical scope &amp; privacy guardrail:</strong> All patient names and clinics are synthetic. Queue status stays inside existing portal refill views, and pharmacists never alter GLP-1 doses independently.
+        </p>
+        <div class="next-step-row">
+          <button type="button" class="btn-primary" data-goto-suite="scale-gate">Next · Lens 2: Payer Scale Gate →</button>
+          <button type="button" class="btn-ghost" data-goto-suite="pricing">Jump · Lens 3: Starter Pricing Math →</button>
+        </div>
+      </div>
+    </section>
+  `;
+
+  viewRootEl.querySelectorAll('[data-cont-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.continuity = {
+        ...appState.continuity,
+        filterCategory: btn.dataset.contFilter
+      };
+      renderAll();
+    });
+  });
+
+  viewRootEl.querySelectorAll('[data-cont-case]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.continuity = {
+        ...appState.continuity,
+        selectedCaseId: btn.dataset.contCase
+      };
+      renderAll();
+    });
+  });
+
+  viewRootEl.querySelectorAll('[data-cont-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.continuity = {
+        ...appState.continuity,
+        mode: btn.dataset.contMode
+      };
+      renderAll();
+    });
+  });
+
+  bindGotoLensButtons(viewRootEl);
+}
+
+function buildPricingSvgChart(pricing) {
+  const seriesList = [
+    { id: 'hold', cls: 'pchart-hold', months: pricing.hold.months },
+    { id: 'cut', cls: 'pchart-cut', months: pricing.cut.months },
+    { id: 'starter', cls: 'pchart-starter', months: pricing.starter.months }
+  ];
+  const allVals = seriesList.flatMap((s) => [0, ...s.months.map((m) => m.cumulativeUsd)]);
+  const maxAbs = Math.max(500_000, ...allVals.map((v) => Math.abs(v)));
+  const x0 = 86;
+  const x1 = 606;
+  const yMid = 92;
+  const halfSpan = 68;
+  const xAt = (m) => x0 + ((m / 12) * (x1 - x0));
+  const yAt = (v) => yMid - ((v / maxAbs) * halfSpan);
+
+  const pathFor = (months) => {
+    const pts = [`M ${xAt(0).toFixed(1)} ${yAt(0).toFixed(1)}`];
+    for (const row of months) {
+      pts.push(`L ${xAt(row.month).toFixed(1)} ${yAt(row.cumulativeUsd).toFixed(1)}`);
+    }
+    return pts.join(' ');
+  };
+
+  const topTick = formatUsdCompact(maxAbs, true);
+  const botTick = formatUsdCompact(-maxAbs, true);
+  const starterEnd = pricing.starter.months[11].cumulativeUsd;
+  const cutEnd = pricing.cut.months[11].cumulativeUsd;
+
+  return `
+    <svg class="pricing-svg" viewBox="0 0 624 192" role="img" aria-label="12-month cumulative manufacturer contribution vs holding $499. Starter ends Year 1 at ${formatSignedExactUsd(starterEnd)}.">
+      <line class="pchart-grid" x1="${x0}" x2="${x1}" y1="${(yMid - halfSpan).toFixed(1)}" y2="${(yMid - halfSpan).toFixed(1)}" />
+      <text class="pchart-tick" x="4" y="${(yMid - halfSpan + 4).toFixed(1)}">${escapeHtml(topTick)}</text>
+      <line class="pchart-zero" x1="${x0}" x2="${x1}" y1="${yMid}" y2="${yMid}" />
+      <text class="pchart-tick" x="4" y="${yMid + 4}">$0</text>
+      <line class="pchart-grid" x1="${x0}" x2="${x1}" y1="${(yMid + halfSpan).toFixed(1)}" y2="${(yMid + halfSpan).toFixed(1)}" />
+      <text class="pchart-tick" x="4" y="${(yMid + halfSpan + 4).toFixed(1)}">${escapeHtml(botTick)}</text>
+
+      <text class="pchart-tick" x="${xAt(0).toFixed(1)}" y="182" text-anchor="middle">M0</text>
+      <text class="pchart-tick" x="${xAt(3).toFixed(1)}" y="182" text-anchor="middle">M3</text>
+      <text class="pchart-tick" x="${xAt(6).toFixed(1)}" y="182" text-anchor="middle">M6</text>
+      <text class="pchart-tick" x="${xAt(9).toFixed(1)}" y="182" text-anchor="middle">M9</text>
+      <text class="pchart-tick" x="${xAt(12).toFixed(1)}" y="182" text-anchor="middle">M12</text>
+
+      <path class="pchart-line pchart-hold" d="${pathFor(pricing.hold.months)}" />
+      <circle class="pchart-dot pchart-hold-dot" cx="${xAt(12).toFixed(1)}" cy="${yAt(0).toFixed(1)}" r="4" />
+
+      <path class="pchart-line pchart-cut" d="${pathFor(pricing.cut.months)}" />
+      <circle class="pchart-dot pchart-cut-dot" cx="${xAt(12).toFixed(1)}" cy="${yAt(cutEnd).toFixed(1)}" r="4" />
+
+      <path class="pchart-line pchart-starter" d="${pathFor(pricing.starter.months)}" />
+      <circle class="pchart-dot pchart-starter-dot" cx="${xAt(12).toFixed(1)}" cy="${yAt(starterEnd).toFixed(1)}" r="5" />
+    </svg>
+  `;
+}
+
+function renderPricingView(model, viewRootEl) {
+  const { pricing } = model;
+  const { activeOffer, breakEvens, settings } = pricing;
+
+  const offerCardsHtml = PRICING_OFFERS.map((offerSpec) => {
+    const offerData = pricing[offerSpec.id];
+    const selected = pricing.selectedOfferId === offerSpec.id;
+    const valStr = offerSpec.id === 'hold' ? '$0' : formatUsdCompact(offerData.yearOneNetUsd);
+    const toneCls =
+      offerSpec.id === 'hold'
+        ? ''
+        : offerData.yearOneNetUsd >= 0
+          ? 'tone-go'
+          : 'tone-stop';
+    return `
+      <button
+        type="button"
+        class="path-card ${selected ? 'is-selected' : ''}"
+        data-pricing-offer="${escapeHtml(offerSpec.id)}"
+        aria-pressed="${selected ? 'true' : 'false'}"
+      >
+        <div class="path-card-top">
+          <span class="path-code mono">${escapeHtml(offerSpec.badge)}</span>
+          <span class="mono pricing-card-delta ${toneCls}">${escapeHtml(valStr)}</span>
+        </div>
+        <div class="path-card-title">${escapeHtml(offerSpec.title)}</div>
+        <p class="path-card-desc">${escapeHtml(offerSpec.schedule)}</p>
+        <div class="pricing-card-foot mono">${offerData.settledCashFills.toLocaleString('en-US')} settled cash fills · Yr 1</div>
+      </button>
+    `;
+  }).join('');
+
+  const scenarioOptsHtml = PRICING_SCENARIOS.map((sc) => {
+    const sel = pricing.scenarioId === sc.id ? 'selected' : '';
+    return `<option value="${escapeHtml(sc.id)}" ${sel}>${escapeHtml(sc.label)}</option>`;
+  }).join('');
+
+  const slidersHtml = PRICING_SLIDER_SPECS.map((spec) => {
+    const val = settings[spec.key];
+    const disp = spec.unit === '$' ? `$${val}` : `${val}%`;
+    return `
+      <div class="lever-item">
+        <div class="lever-top">
+          <label class="lever-label" for="pricing-slider-${spec.key}">${escapeHtml(spec.label)}</label>
+          <span class="lever-val mono">${escapeHtml(disp)}</span>
+        </div>
+        <input
+          id="pricing-slider-${spec.key}"
+          class="lever-slider"
+          type="range"
+          min="${spec.min}"
+          max="${spec.max}"
+          step="${spec.step}"
+          value="${val}"
+          data-pricing-slider="${spec.key}"
+        >
+        <div class="lever-baseline-tag">${escapeHtml(spec.baselineTag)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const paybackText =
+    pricing.selectedOfferId === 'hold'
+      ? 'Reference baseline ($0 delta)'
+      : activeOffer.paybackMonth
+        ? `Month ${activeOffer.paybackMonth} (${formatSignedExactUsd(activeOffer.paybackMonthNetUsd)})`
+        : 'Does not pay back in Year 1';
+
+  viewRootEl.innerHTML = `
+    <section class="pitch-hero" aria-label="Lens 3 Starter Pricing Math">
+      <div class="pitch-hero-top">
+        <span class="pill pill-accent">Lens 3 · Starter Pricing Math</span>
+        <span class="hero-context">$349 two-fill intro → $499 usual price · Fourth-fill manufacturer break-even</span>
+      </div>
+
+      <h1 class="pitch-headline">Who reaches a fourth paid fill, and when does a $349 starter lose money?</h1>
+
+      <div class="anchor-strip" aria-label="Three fourth-fill break-even thresholds">
+        <div class="anchor-card">
+          <span class="anchor-stat mono">${breakEvens.minFillThreeWholePct}% min Fill-3 return</span>
+          <span class="anchor-copy">required for Year-1 break-even at 0% switching (model uses <strong>85%</strong> sourced return, <em>Xu et al. 2025</em>).</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat mono">${breakEvens.maxSwitchingWholePct}% max switching</span>
+          <span class="anchor-copy">ceiling on added cash fills cannibalizing insured fills worth <strong>$310</strong> net contribution each.</span>
+        </div>
+        <div class="anchor-card">
+          <span class="anchor-stat mono tone-stop">${escapeHtml(formatSignedExactUsd(breakEvens.stress25YearOneNetUsd))} at 25% switch</span>
+          <span class="anchor-copy">Year-1 manufacturer loss at 25% insurance switching, even though Fill-4 headcount rises (${breakEvens.starterFourthPer1000} vs ${breakEvens.usualFourthPer1000} / 1k).</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ledger-centerpiece" aria-label="Interactive Fourth-Fill Pricing Calculator">
+      <div class="centerpiece-head cont-head-row">
+        <div>
+          <span class="section-kicker">12-Month Rolling Cohort Forecast · 625 Baseline Starts / Month</span>
+          <h2 class="centerpiece-title">Compare Two-Fill Starter ($349 → $499) against holding $499 or cutting permanently</h2>
+        </div>
+        <div class="scenario-picker">
+          <label class="mono scenario-label" for="pricing-scenario-select">Stress preset</label>
+          <select id="pricing-scenario-select" class="scenario-select">
+            ${scenarioOptsHtml}
+          </select>
+        </div>
+      </div>
+
+      <div class="path-grid pricing-offer-grid" role="group" aria-label="Choose pricing offer">
+        ${offerCardsHtml}
+      </div>
+
+      <div class="verdict-band verdict-${pricing.verdictCode === 'go' ? 'go' : pricing.verdictCode === 'stop' ? 'stop' : 'hold'}" aria-live="polite">
+        <div class="verdict-copy">
+          <div class="verdict-badge-row">
+            <span class="pill ${gatePillClass(pricing.verdictCode)}">${escapeHtml(pricing.verdict)}</span>
+            <span class="verdict-mode-tag mono">Schedule: $${activeOffer.prices[0]} → $${activeOffer.prices[1]} → $${activeOffer.prices[2]} → $${activeOffer.prices[3]}</span>
+          </div>
+          <h3 class="verdict-headline">
+            ${
+              pricing.selectedOfferId === 'hold'
+                ? 'Reference baseline holds $499 across 23,900 settled cash fills'
+                : activeOffer.yearOneNetUsd >= 0
+                  ? `Net ${formatSignedExactUsd(activeOffer.yearOneNetUsd)} Year-1 manufacturer contribution vs holding $499`
+                  : `Loses ${formatSignedExactUsd(activeOffer.yearOneNetUsd)} in Year 1 despite ${activeOffer.settledCashFills.toLocaleString('en-US')} settled fills`
+            }
+          </h3>
+          <p class="verdict-rationale">
+            Payback window: <strong>${escapeHtml(paybackText)}</strong>. Refill return bracket (<em>Xu et al. 2025</em> &amp; <em>IQVIA Feb 2026</em>): <strong>${escapeHtml(formatSignedExactUsd(breakEvens.return70YearOneNetUsd))}</strong> at 70% return vs <strong>${escapeHtml(formatSignedExactUsd(breakEvens.return90YearOneNetUsd))}</strong> at 90% return.
+          </p>
+        </div>
+
+        <div class="verdict-kpis">
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">Year-1 delta vs $499</span>
+            <span class="verdict-kpi-val mono ${activeOffer.yearOneNetUsd >= 0 ? 'tone-go' : 'tone-stop'}" id="pricing-kpi-net">
+              ${escapeHtml(pricing.selectedOfferId === 'hold' ? '$0' : formatSignedExactUsd(activeOffer.yearOneNetUsd))}
+            </span>
+            <span class="verdict-kpi-sub mono">${activeOffer.addedSettledFills >= 0 ? '+' : ''}${activeOffer.addedSettledFills.toLocaleString('en-US')} vs baseline fills</span>
+          </div>
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">Displaced insured fills</span>
+            <span class="verdict-kpi-val mono ${activeOffer.insuredDisplacedFills > 0 ? 'tone-warn' : ''}">
+              ${activeOffer.insuredDisplacedFills.toLocaleString('en-US')}
+            </span>
+            <span class="verdict-kpi-sub">${settings.switchingPct}% switching ($${PRICING_ASSUMPTIONS.insuredNet} lost/fill)</span>
+          </div>
+          <div class="verdict-kpi">
+            <span class="verdict-kpi-label">Reach Fill 4 / 1,000</span>
+            <span class="verdict-kpi-val mono">${breakEvens.starterFourthPer1000} vs ${breakEvens.usualFourthPer1000}</span>
+            <span class="verdict-kpi-sub">Counts alone cannot gate dollars</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sim-split">
+        <div class="sim-sliders-col" aria-label="Pricing and channel cannibalization sliders">
+          <div class="subpanel-head">
+            <h3 class="subpanel-title">Offer &amp; switching assumptions</h3>
+            <span class="pill pill-neutral">Interactive</span>
+          </div>
+          <div class="lever-list">
+            ${slidersHtml}
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-ghost" id="btn-pricing-stress25">Test 25% switching (-$402,250)</button>
+            <button type="button" class="btn-ghost" id="btn-pricing-reset">Reset to base (+$258,478)</button>
+          </div>
+        </div>
+
+        <div class="sim-bridge-col" aria-label="12-month contribution curve and stakeholder split">
+          <div class="subpanel-head">
+            <h3 class="subpanel-title">12-month cumulative manufacturer contribution</h3>
+            <span class="pill pill-accent">Before launch capex</span>
+          </div>
+
+          <div class="pricing-chart-box">
+            ${buildPricingSvgChart(pricing)}
+            <div class="pricing-legend">
+              <span class="pleg pleg-starter">Two-Fill Starter (${escapeHtml(formatUsdCompact(pricing.starter.yearOneNetUsd))})</span>
+              <span class="pleg pleg-hold">Hold $499 ($0)</span>
+              <span class="pleg pleg-cut">Permanent Cut (${escapeHtml(formatUsdCompact(pricing.cut.yearOneNetUsd))})</span>
+            </div>
+          </div>
+
+          <div class="pricing-econ-grid" aria-label="Four-stakeholder per-fill economics">
+            <div class="pricing-econ-card">
+              <span class="verdict-kpi-label">Patient · 4 fills</span>
+              <strong class="mono">$${activeOffer.patientFourFillTotalUsd.toLocaleString('en-US')}</strong>
+              <span class="bridge-detail">$${activeOffer.prices[0]} → $${activeOffer.prices[1]} → $${activeOffer.prices[2]} → $${activeOffer.prices[3]}</span>
+            </div>
+            <div class="pricing-econ-card">
+              <span class="verdict-kpi-label">Pharmacy · per fill</span>
+              <strong class="mono tone-go">+$${activeOffer.pharmacyMarginPerFillUsd}</strong>
+              <span class="bridge-detail">$665 receipts less $620 drug &amp; $18 dispense</span>
+            </div>
+            <div class="pricing-econ-card">
+              <span class="verdict-kpi-label">Manufacturer · Fill 1</span>
+              <strong class="mono">$${activeOffer.firstFillManufacturerNetUsd} net</strong>
+              <span class="bridge-detail">Funds $${activeOffer.firstFillManufacturerSubsidyUsd} gap ($359 net at $499)</span>
+            </div>
+            <div class="pricing-econ-card">
+              <span class="verdict-kpi-label">Platform · per fill</span>
+              <strong class="mono">+$${activeOffer.platformNetPerFillUsd} net</strong>
+              <span class="bridge-detail">$30 fee less $8 servicing (${escapeHtml(formatUsdCompact(activeOffer.platformAddedFeesUsd))} added)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="provenance-footer">
+        <p class="provenance-line">
+          <strong>Published price &amp; persistence sources:</strong> Historical $499 (Aug 2025) and $349 / $199 intro (Nov 2025) self-pay prices from <a href="https://annualreport.novonordisk.com/2025/strategic-aspirations/commercial-execution.html" target="_blank" rel="noopener noreferrer">Novo Nordisk 2025 Annual Report</a>. 85% monthly refill return derived from <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12213178/" target="_blank" rel="noopener noreferrer">Xu et al., Obesity 2025</a> (n = 15,811) alongside <a href="https://www.iqvia.com/locations/united-states/blogs/2026/02/non-traditional-channels-the-growth-of-direct-to-patient-programs" target="_blank" rel="noopener noreferrer">IQVIA Feb 2026</a> (121 cash days vs 154 commercial days). Allowances and fees are illustrative.
+        </p>
+        <div class="next-step-row">
+          <button type="button" class="btn-ghost" data-goto-suite="continuity">← Lens 1: Store Day-18 Continuity</button>
+          <button type="button" class="btn-ghost" data-goto-suite="scale-gate">← Lens 2: Payer Scale Gate</button>
+        </div>
+      </div>
+    </section>
+  `;
+
+  viewRootEl.querySelectorAll('[data-pricing-offer]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.pricing = {
+        ...appState.pricing,
+        selectedOfferId: btn.dataset.pricingOffer
+      };
+      renderAll();
+    });
+  });
+
+  document.getElementById('pricing-scenario-select')?.addEventListener('change', (e) => {
+    const sc = PRICING_SCENARIOS.find((x) => x.id === e.target.value) || PRICING_SCENARIOS[0];
+    appState.pricing = {
+      ...appState.pricing,
+      selectedOfferId: 'starter',
+      scenarioId: sc.id,
+      settings: {
+        ...appState.pricing.settings,
+        ...sc.overrides
+      }
+    };
+    renderAll();
+  });
+
+  viewRootEl.querySelectorAll('[data-pricing-slider]').forEach((input) => {
+    input.addEventListener('input', (e) => {
+      const key = e.target.dataset.pricingSlider;
+      const activeId = document.activeElement?.id;
+      appState.pricing = {
+        ...appState.pricing,
+        settings: {
+          ...appState.pricing.settings,
+          [key]: Number(e.target.value)
+        }
+      };
+      renderAll();
+      if (activeId) {
+        document.getElementById(activeId)?.focus();
+      }
+    });
+  });
+
+  document.getElementById('btn-pricing-stress25')?.addEventListener('click', () => {
+    const sc = PRICING_SCENARIOS.find((x) => x.id === 'insurance-25');
+    appState.pricing = {
+      ...appState.pricing,
+      selectedOfferId: 'starter',
+      scenarioId: 'insurance-25',
+      settings: { ...appState.pricing.settings, ...sc.overrides }
+    };
+    renderAll();
+  });
+
+  document.getElementById('btn-pricing-reset')?.addEventListener('click', () => {
+    const sc = PRICING_SCENARIOS.find((x) => x.id === 'base');
+    appState.pricing = {
+      ...appState.pricing,
+      selectedOfferId: 'starter',
+      scenarioId: 'base',
+      settings: { ...appState.pricing.settings, ...sc.overrides }
+    };
+    renderAll();
+  });
+
+  bindGotoLensButtons(viewRootEl);
+}
+
 function renderAll() {
+  const suiteTabsEl = document.getElementById('suite-lens-tabs');
+  const submastEl = document.getElementById('scale-submast');
   const lensTabsEl = document.getElementById('lens-tabs');
   const viewRootEl = document.getElementById('view-root');
   if (!lensTabsEl || !viewRootEl) return;
 
   const model = evaluateDeskState(appState);
+  renderSuiteLensTabs(suiteTabsEl, submastEl);
   renderLensTabs(lensTabsEl);
 
-  if (appState.activeLens === 'evidence') {
+  if (appState.activeSuiteLens === 'continuity') {
+    renderContinuityView(model, viewRootEl);
+  } else if (appState.activeSuiteLens === 'pricing') {
+    renderPricingView(model, viewRootEl);
+  } else if (appState.activeLens === 'evidence') {
     renderEvidenceView(model, viewRootEl);
   } else if (appState.activeLens === 'data-ask') {
     renderDataAskView(model, viewRootEl);
@@ -1351,14 +2033,15 @@ function renderAll() {
 function initApp() {
   document.getElementById('brand-home')?.addEventListener('click', (e) => {
     e.preventDefault();
-    switchLens('pitch');
+    switchSuiteLens('continuity');
   });
 
   if (typeof window !== 'undefined') {
     window.addEventListener('hashchange', () => {
-      const next = readInitialLensFromHash();
-      if (next !== appState.activeLens) {
-        appState.activeLens = next;
+      const next = parseHashRoute();
+      if (next.suiteLens !== appState.activeSuiteLens || next.subLens !== appState.activeLens) {
+        appState.activeSuiteLens = next.suiteLens;
+        appState.activeLens = next.subLens;
         renderAll();
       }
     });

@@ -45,6 +45,26 @@ import {
   evaluateGovernance
 } from './governance.js';
 
+import {
+  GLP1_FDA_LABELS,
+  CONTINUITY_FILTER_TABS,
+  CONTINUITY_QUEUE_CASES,
+  evaluateContinuityQueue
+} from './continuity.js';
+
+import {
+  PRICING_REFILL_EVIDENCE,
+  PRICING_ASSUMPTIONS,
+  PRICING_OFFERS,
+  PRICING_SCENARIOS,
+  PRICING_SLIDER_SPECS,
+  clampPricingSettings,
+  reachShares,
+  forecastPricingOffer,
+  computePricingBreakEvens,
+  evaluatePricingState
+} from './pricing.js';
+
 export function getPresetById(presetId) {
   return SCENARIO_PRESETS.find((p) => p.id === presetId) || SCENARIO_PRESETS[0];
 }
@@ -67,7 +87,25 @@ export function createInitialState(presetId = 'month6-actuals') {
     levers: { ...preset.levers },
     dependencies: { ...preset.dependencies },
     raidStatuses: { ...preset.raidStatuses },
-    replaySafety: { ...preset.replaySafety }
+    replaySafety: { ...preset.replaySafety },
+    continuity: {
+      filterCategory: 'all',
+      selectedCaseId: 'titration-rx',
+      mode: 'scan'
+    },
+    pricing: {
+      selectedOfferId: 'starter',
+      scenarioId: 'base',
+      settings: {
+        offerPrice: PRICING_ASSUMPTIONS.offerPrice,
+        liftPct: PRICING_ASSUMPTIONS.liftPct,
+        switchingPct: PRICING_ASSUMPTIONS.switchingPct,
+        retentionPct: PRICING_ASSUMPTIONS.retentionPct,
+        capacityPct: PRICING_ASSUMPTIONS.capacityPct,
+        refillReturnPct: PRICING_ASSUMPTIONS.refillReturnPct,
+        monthlyStarts: PRICING_ASSUMPTIONS.monthlyStarts
+      }
+    }
   };
 }
 
@@ -84,6 +122,8 @@ export function evaluateDeskState(state = {}) {
     raidStatuses: state.raidStatuses || fallback.raidStatuses,
     replaySafety: state.replaySafety || fallback.replaySafety
   });
+  const continuity = evaluateContinuityQueue(state.continuity || fallback.continuity);
+  const pricing = evaluatePricingState(state.pricing || fallback.pricing);
 
   return {
     footprint: SYSTEM_FOOTPRINT,
@@ -92,6 +132,8 @@ export function evaluateDeskState(state = {}) {
     finance,
     backlog,
     governance,
+    continuity,
+    pricing,
     evidence: PUBLISHED_EVIDENCE_STUDIES,
     week1Buckets: WEEK1_DATA_BUCKETS
   };
@@ -127,5 +169,19 @@ export {
   normalizeDependencies,
   evaluateBacklog,
   verifyRaciGovernance,
-  evaluateGovernance
+  evaluateGovernance,
+  GLP1_FDA_LABELS,
+  CONTINUITY_FILTER_TABS,
+  CONTINUITY_QUEUE_CASES,
+  evaluateContinuityQueue,
+  PRICING_REFILL_EVIDENCE,
+  PRICING_ASSUMPTIONS,
+  PRICING_OFFERS,
+  PRICING_SCENARIOS,
+  PRICING_SLIDER_SPECS,
+  clampPricingSettings,
+  reachShares,
+  forecastPricingOffer,
+  computePricingBreakEvens,
+  evaluatePricingState
 };

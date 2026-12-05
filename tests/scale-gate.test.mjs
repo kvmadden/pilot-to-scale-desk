@@ -1,6 +1,6 @@
 // Tests Published-Evidence Per-1,000-Starts Scale-Gate Simulator,
 // Path A (HOLD) vs Path B (GO) vs Stress (STOP) verdicts, bridge reconciliation,
-// published study citations, and Dave's 3-bucket Week-1 Data Ask.
+// published study citations, and 3-bucket Week-1 Data Ask.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,7 +105,7 @@ describe('Published-Evidence Scale-Gate Simulator, Citations, and Week-1 Data As
     }
   });
 
-  it('structures Week-1 Data Ask into Dave 3 buckets: Likely already has, Could find, Would have to pull', () => {
+  it('structures Week-1 Data Ask into 3 buckets: Likely already has, Could find, Would have to pull', () => {
     assert.deepEqual(
       WEEK1_DATA_BUCKETS.map((b) => b.title),
       ['Likely already has', 'Could find', 'Would have to pull']
