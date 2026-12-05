@@ -1,0 +1,26 @@
+# Governance, Financial, and Clinical Methodology
+
+Every patient volume, site count, financial parameter, and shadow-replay series in **Pilot-to-Scale Desk** is synthetic and models the fictional **Harborline Health** regional network (`180` ambulatory clinics and `240` community and specialty pharmacies). The equations and governance rules reflect standard healthcare capital budgeting, matched-cohort program evaluation, and clinical informatics safety practices.
+
+## 1. Capital budgeting and CFO variance bridge
+
+- **Staged rollout schedule.** Rather than assuming day-one full-network adoption, the 36-month cash-flow schedule stages deployment across `Wave 1` (`Months 1 to 6`: 60 clinics, 80 pharmacies, `$1.25M` implementation outlay at Month 1), `Wave 2` (`Months 7 to 12`: 120 clinics, 160 pharmacies, `$0.85M` outlay at Month 7), and `Full scale` (`Months 13 to 36`: 180 clinics, 240 pharmacies). Fixed program and interface support scales at `46%`, `76%`, and `100%` of the `$535,000/month` steady-state overhead across the three stages.
+- **Discounted cash flow (NPV) and payback.** Monthly net cash flows are discounted using monthly compounding matched to a `9.0%` annual institutional hurdle rate ($r_m = (1 + 0.09)^{1/12} - 1$), consistent with healthcare corporate capital allocation and federal discount-rate methodology ([OMB Circular A-94](https://www.whitehouse.gov/wp-content/uploads/2023/11/CircularA-94.pdf)). Payback interpolates the exact month where cumulative nominal cash flow crosses zero and remains non-negative after absorbing both staged capital outlays.
+- **Clinician slot ceiling and overtime drag.** Ambulatory clinical pharmacist and care-team labor is modeled at `$1.65/minute` (`$99/hour` fully loaded) up to a standard `12.0-minute` encounter slot, with an incremental `$0.45/minute` capacity-overrun penalty above `12.0` minutes to capture clinic schedule backlog and float backfill friction.
+- **Telescoping sequential variance bridge.** To avoid unexplained interaction residuals between Pilot Plan assumptions $(c_0, p_0, m_0, t_0)$ and observed operating levers $(c, p, m, t)$, the monthly variance bridge substitutes one lever at a time in causal funnel order:
+  1. Clinic intake completion volume: $f(c, p_0, m_0, t_0) - f(c_0, p_0, m_0, t_0)$
+  2. 30-day specialty referral pull-through: $f(c, p, m_0, t_0) - f(c, p_0, m_0, t_0)$
+  3. Value-based and specialty capture mix: $f(c, p, m, t_0) - f(c, p, m_0, t_0)$
+  4. Clinician encounter duration: $f(c, p, m, t) - f(c, p, m, t_0)$
+  The four variance steps telescope identically to $f(c, p, m, t) - f(c_0, p_0, m_0, t_0)$ across every input combination.
+
+## 2. Dependency-weighted product backlog scoring
+
+- **Why naive WSJF / ROI mis-orders clinical AI.** Dividing expected feature impact by engineering effort weeks (`Base Impact / Effort Weeks`) favors thin generative wrappers (`BL-05` pre-visit brief, `BL-06` prior-authorization narrative drafter, `BL-07` attrition ranker) because API integration looks fast on paper. When upstream laboratory timestamps (`HL7 OBX-14`), normalized formulary tiers (`RxNorm`), dispense reversal webhooks, or override audit logs are unverified, shipping those wrappers shifts verification work onto clinicians and introduces silent clinical inaccuracy.
+- **Readiness-adjusted scoring.** Each backlog item computes feed coverage $k / n$ across its required upstream feeds. Deterministic workflow features retain partial utility ($0.48 + 0.37(k/n)$) with modest manual fallback cost, whereas generative clinical and predictive wrappers undergo quadratic readiness decay ($0.22 + 0.38(k/n)^2$) plus a rework drag penalty of $6.5(1 - k/n)$ until `100%` of required provenance and audit feeds are verified.
+
+## 3. Clinical safety, matched cohorts, and PMO cutover gates
+
+- **Cardiometabolic care coordination context.** Escalation workflows, baseline renal and glycemic monitoring (`eGFR`, `UACR`, `HbA1c`, and potassium recency), and multidisciplinary medication titration align with the [American Diabetes Association Standards of Care in Diabetes](https://diabetesjournals.org/care/issue/48/Supplement_1) and [CMS Interoperability and Prior Authorization Final Rule (CMS-0057-F)](https://www.cms.gov/newsroom/fact-sheets/cms-interoperability-and-prior-authorization-final-rule-cms-0057-f).
+- **Matched-cohort pilot evaluation.** Comparing pilot sites only against historical pre-pilot baselines confounds seasonality and formulary shifts. The PRD specifies propensity-matched difference-in-differences tracking across `18` pilot clinics and `18` matched control clinics following [CMS Innovation Center evaluation principles](https://www.cms.gov/priorities/innovation/key-concepts/evaluation).
+- **Deterministic cutover governance.** Every rollout stream in the cross-functional RACI matrix (`Clinical`, `Product`, `Engineering`, `Compliance`, `Field Ops`) enforces a single Accountable (`A`) owner alongside one or more Responsible (`R`) leads. Wave 1 cutover turns green (`Go for Wave 1 Cutover`) only when zero critical RAID blockers remain open, 8-week shadow replay (`1,840` encounters) records zero expired renal-lab escapes, urgent referral false holds stay at or below `1.0%`, and Governance Committee sign-off is complete.

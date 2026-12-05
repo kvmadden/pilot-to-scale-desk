@@ -1,0 +1,19 @@
+{
+  "name": "pilot-to-scale-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Executive stage-gate workbench for multi-site clinical rollout governance, combining 3-year P&L and variance bridges, dependency-weighted product sequencing, and PMO cutover readiness.",
+  "type": "module",
+  "bin": {
+    "pilot-desk": "./bin/pilot-desk.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "cli": "node ./bin/pilot-desk.mjs",
+    "serve": "npx --yes serve -l 4174 ."
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "author": "Kevin Madden"
+}
