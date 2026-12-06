@@ -65,6 +65,15 @@ import {
   evaluatePricingState
 } from './pricing.js';
 
+import {
+  standardNormalCdf,
+  standardNormalQuantile,
+  estimateClusterRobustDiD,
+  computeClusteredMdePower,
+  computeBiopharmaGrossToNetWaterfall,
+  simulatePilotValueOfInformation
+} from './econometrics.js';
+
 export function getPresetById(presetId) {
   return SCENARIO_PRESETS.find((p) => p.id === presetId) || SCENARIO_PRESETS[0];
 }
@@ -183,5 +192,11 @@ export {
   reachShares,
   forecastPricingOffer,
   computePricingBreakEvens,
-  evaluatePricingState
+  evaluatePricingState,
+  standardNormalCdf,
+  standardNormalQuantile,
+  estimateClusterRobustDiD,
+  computeClusteredMdePower,
+  computeBiopharmaGrossToNetWaterfall,
+  simulatePilotValueOfInformation
 };
