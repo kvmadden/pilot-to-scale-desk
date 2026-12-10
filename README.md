@@ -4,7 +4,7 @@
 
 Live demo: [kvmadden.com/scale](https://kvmadden.com/scale/)
 
-> **Moved, 12/8/2026.** The live desk is maintained in the kvmadden.com repo under `scale/`, not here. Lens 1 (the store Day-18 check) is retired from /scale. That check lives in one place, [Therapy Start Desk](https://kvmadden.com/therapy-start/desk/), and /scale links to it. The code below is the 12/5 version and is kept for history.
+> **Archived, 12/8/2026.** This repository is read-only. The live desk is maintained in the kvmadden.com repo under `scale/`, which is now its only home. Lens 1 (the store Day-18 check) lives in [Therapy Start Desk](https://kvmadden.com/therapy-start/desk/), and Lens 3 (starter pricing) lives in the [Starter pricing model](https://kvmadden.com/pricing). /scale links to both. The code below is kept for history only and is not updated.
 
 - **Lens 1 · Store Day-18 Continuity:** [kvmadden.com/scale/#continuity](https://kvmadden.com/scale/#continuity)
 - **Lens 2 · Payer Scale Gate:** [kvmadden.com/scale/#scale-gate](https://kvmadden.com/scale/#scale-gate)
